@@ -1,0 +1,230 @@
+"""Whole route in a real browser, against the service on this computer (needs Node.js).
+
+Usage: python3 tests/test_app.py [folder for screenshots]
+"""
+import functools
+import http.server
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+SERVICE, PAGE = "http://localhost:8787", "http://localhost:8000"
+WRANGLER = ["npx", "--yes", "wrangler@4.177.0"]
+
+
+def post(path, body=None, token="", origin=PAGE):
+    req = urllib.request.Request(SERVICE + path, json.dumps(body or {}).encode(), {
+        "Content-Type": "application/json", "Authorization": "Bearer " + token, **({"Origin": origin} if origin else {})})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        text = e.read()
+        return e.code, json.loads(text) if text else {}
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def service_test():
+    """Rules of the service that the page never runs into."""
+    a, b = "a" * 64, "b" * 64
+    assert post("/me", origin="https://example.com")[0] == 403
+    assert post("/me", token="x")[1] == {"error": "session"}
+    assert post("/register", {"name": "x y", "pass": a})[1] == {"error": "name"}
+    assert post("/register", {"name": "Rival", "pass": "secret"})[1] == {"error": "password"}
+    code, one = post("/register", {"name": "Rival", "pass": a})
+    assert code == 200 and one["recovery"]
+    assert post("/register", {"name": "rival", "pass": a})[1] == {"error": "taken"}
+    t = one["token"]
+    assert post("/city", {"name": 'x" }', "nation": 1}, t)[1] == {"error": "city_name"}
+    assert post("/city", {"name": "Farm", "nation": "1"}, t)[1] == {"error": "nation"}
+    assert post("/city", {"name": "Farm", "nation": 1, "config": {"tasks": ["gather"], "gather": {"resources": []}}}, t)[1] == {"error": "config"}
+    code, farm = post("/city", {"name": "Farm", "nation": 1, "config": {"tasks": ["gather", "rm -rf"], "monsters": {"armies": 99}, "evil": 1}}, t)
+    assert code == 200 and farm["config"]["tasks"] == ["gather"] and farm["config"]["monsters"]["armies"] == 5 and "evil" not in farm["config"]
+    assert post("/city", {"name": "farm", "nation": 1}, t)[1] == {"error": "twin"}
+    # somebody else cannot change or remove it
+    other = post("/register", {"name": "Other", "pass": a})[1]["token"]
+    assert post("/city", {"id": farm["id"], "name": "Mine", "nation": 1}, other)[1] == {"error": "gone"}
+    post("/city/delete", {"id": farm["id"]}, other)
+    assert len(post("/me", token=t)[1]["cities"]) == 1
+    # the bot key: own cities, and those of everybody for an admin
+    key = post("/key", token=other)[1]["key"]
+    assert post("/bot/cities", token="aoo_wrong", origin="")[0] == 401
+    assert post("/bot/cities", token=t, origin="")[0] == 401
+    assert post("/bot/cities", token=key, origin="")[1]["cities"] == []
+    sql("UPDATE account SET admin = 1 WHERE name_key = 'other'")
+    got = post("/bot/cities", token=key, origin="")[1]
+    assert got["all"] and [(c["name"], c["owner"]) for c in got["cities"]] == [("Farm", "Rival")]
+    # recovery code: works once
+    assert post("/recover", {"name": "Rival", "pass": b, "code": "nope"})[1] == {"error": "code"}
+    assert post("/recover", {"name": "Rival", "pass": b, "code": one["recovery"]})[0] == 200
+    assert post("/me", token=t)[0] == 401 and post("/recover", {"name": "Rival", "pass": a, "code": one["recovery"]})[0] == 403
+
+
+def tries_test():
+    codes = [post("/login", {"name": "Rival", "pass": "c" * 64})[0] for _ in range(24)]
+    assert codes[0] == 403 and codes[-1] == 429, codes
+
+
+def sql(q):
+    subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--command", q], cwd=ROOT / "service", check=True, capture_output=True)
+
+
+def page_test(p):
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+    page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-GB")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "status of 40" not in m.text else None)
+
+    def shot(name):
+        if SHOTS:
+            page.screenshot(path=SHOTS / f"{name}.png", full_page=True)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{name} is too wide"
+
+    def section(title):
+        return page.locator(f'details[data-title="{title}"]')
+
+    page.goto(PAGE)
+    expect(page.locator("#enter")).to_be_visible()
+    shot("1-login")
+    page.click('[data-mode="register"]')
+    page.fill("#user", "Tester")
+    page.fill("#pass", "a long password")
+    page.click("#enter-go")
+    expect(page.locator("#secret")).to_be_visible()
+    code = page.inner_text("#secret-value")
+    page.click("#secret-close")
+    # first city
+    page.click("#save")
+    expect(page.locator("#say")).to_contain_text("name of the city")
+    page.fill("#city-name", "Bravo")
+    page.fill("#city-nation", "123")
+    gather = section("Gathering")
+    gather.get_by_label("Move Steel up").click()
+    expect(gather.get_by_label("Move Steel up")).to_be_focused()
+    gather.get_by_label("Move Steel up").click()
+    gather.get_by_label("Oil", exact=True).uncheck()
+    gather.get_by_label("Go down to tile level").fill("3")
+    section("Monsters").locator("summary").click()
+    section("Monsters").get_by_label("Attack monsters").check()
+    section("Monsters").get_by_label("From level").fill("9")
+    page.click("#save")
+    expect(page.locator("#say")).to_contain_text("above the to level")
+    section("Monsters").get_by_label("To level").fill("20")
+    section("Troops").locator("summary").click()
+    section("Troops").get_by_text("Add workshop").click()
+    section("Troops").get_by_label("Remove Camp 1").click()
+    expect(section("Troops").locator(".building")).to_have_count(5)
+    shot("2-city")
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    page.reload()
+    expect(page.locator("#city-name")).to_have_value("Bravo")
+    # second city, with the settings of the first
+    page.click("#cities .add")
+    page.fill("#city-name", "Alfa")
+    page.fill("#city-nation", "123")
+    page.select_option("#copy", label="Bravo (#123)")
+    page.click("#ask-yes")
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    expect(page.locator("#cities button")).to_have_count(3)
+    page.fill("#city-nation", "124")
+    page.locator("#cities button", has_text="Bravo").click()  # asks first
+    page.click("#ask-no")
+    expect(page.locator("#city-name")).to_have_value("Alfa")
+    page.locator("#cities button", has_text="Bravo").click()
+    page.click("#ask-yes")
+    page.click("#account-open")
+    page.click("#key-new")
+    expect(page.locator("#secret")).to_be_visible()
+    key = page.inner_text("#secret-value")
+    page.click("#secret-close")
+    shot("3-account")
+    page.click("#account-close")
+    got = post("/bot/cities", token=key, origin="")[1]["cities"]
+    assert [c["name"] for c in got] == ["Alfa", "Bravo"]
+    for c in got:
+        s = c["config"]
+        assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
+        assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
+        assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
+    if SHOTS:
+        (SHOTS / "cities.json").write_text(json.dumps(got))
+    # phone, in the dark
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.emulate_media(color_scheme="dark")
+    section("Troops").locator("summary").click()
+    shot("4-phone")
+    # log out, forgotten password, remove everything
+    page.click("#account-open")
+    page.click("#logout")
+    expect(page.locator("#enter")).to_be_visible()
+    shot("5-phone-login")
+    page.click('[data-mode="recover"]')
+    page.fill("#user", "tester")
+    page.fill("#code", code)
+    page.fill("#pass", "another password")
+    page.click("#enter-go")
+    expect(page.locator("#secret")).to_be_visible()
+    page.click("#secret-close")
+    page.click("#account-open")
+    page.fill("#gone", "a long password")
+    page.click("#delete-form button")
+    page.click("#ask-yes")
+    expect(page.locator("#account-say")).to_contain_text("not your current password")
+    page.fill("#gone", "another password")
+    page.click("#delete-form button")
+    page.click("#ask-yes")
+    expect(page.locator("#enter")).to_be_visible()
+    assert post("/bot/cities", token=key, origin="")[0] == 401
+    assert not errors, errors
+    browser.close()
+
+
+STATE = tempfile.mkdtemp()
+if SHOTS:
+    SHOTS.mkdir(parents=True, exist_ok=True)
+web = http.server.ThreadingHTTPServer(("localhost", 8000), functools.partial(Quiet, directory=str(ROOT / "public")))
+threading.Thread(target=web.serve_forever, daemon=True).start()
+subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+log = open(Path(STATE) / "service.log", "w+")
+dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE, "--var", f"ORIGINS:{PAGE}"], cwd=ROOT / "service",
+                       stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+try:
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(SERVICE, timeout=2)
+            break
+        except OSError:
+            time.sleep(1)
+    with sync_playwright() as p:
+        page_test(p)
+    service_test()
+    tries_test()
+    print("All good")
+except BaseException:
+    log.seek(0)
+    print(log.read()[-3000:])
+    raise
+finally:
+    os.killpg(dev.pid, signal.SIGTERM)
+    dev.wait()
+    shutil.rmtree(STATE, ignore_errors=True)

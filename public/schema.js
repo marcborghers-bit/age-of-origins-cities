@@ -1,0 +1,122 @@
+// Everything a city can be set to. Used by the page (to draw the form) and by the Cloudflare
+// Worker (to check what is saved). The bot has its own list of the same settings: bot/online.py.
+const RES = [['food', 'Food'], ['oil', 'Oil'], ['steel', 'Steel'], ['mineral', 'Minerals']];
+const ROMAN = ['All levels', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const KINDS = ['Camp', 'Factory', 'Workshop'];
+
+const task = (key, label, help) => ({ type: 'task', key, label, help });
+const bool = (path, def, label, help) => ({ type: 'bool', path, def, label, help });
+const int = (path, def, min, max, label, after = '') => ({ type: 'int', path, def, min, max, label, after });
+const pick = (path, def, label, options) => ({ type: 'pick', path, def, label, options });
+const many = (path, def, label, options) => ({ type: 'many', path, def, label, options });
+const order = (path, def, label, options) => ({ type: 'order', path, def, label, options });
+
+export const SECTIONS = [
+  { title: 'Gathering', items: [
+    task('gather', 'Gather resources', 'Sends free fleets to resources on the world map.'),
+    bool('gather.daily_goals', true, 'Daily goals first', 'First 25,000 food, 25,000 oil, 5,000 steel and 2,500 minerals.'),
+    order('gather.resources', ['food', 'oil', 'steel', 'mineral', 'ore'], 'What to gather, most wanted first', [...RES, ['gold', 'Gold'], ['ore', 'Power ore']]),
+    bool('gather.prefer_alliance_mines', true, 'Alliance mines first', 'Only mines where nobody is gathering.'),
+    bool('gather.split_troops', true, 'Share the troops evenly over the fleets'),
+    int('gather.max_level', 6, 1, 6, 'Start at tile level'),
+    int('gather.min_level', 1, 1, 6, 'Go down to tile level'),
+    int('gather.max_marches', 4, 1, 5, 'Fleets at a time'),
+    pick('gather.max_troop_level', 0, 'Use troops up to level', ROMAN.map((t, i) => [i, t]))] },
+  { title: 'Monsters', items: [
+    task('monsters', 'Attack monsters', 'Goes one level up after each win.'),
+    int('monsters.armies', 1, 1, 5, 'Armies at the same time'),
+    int('monsters.min_level', 1, 1, 35, 'From level'),
+    int('monsters.max_level', 5, 1, 35, 'To level'),
+    bool('monsters.daily_goal', true, 'At least 5 monsters a day', 'Also takes lower levels while the daily quest is not done.'),
+    bool('monsters.use_items', false, 'Use fuel from the bag when mobility runs out', 'Only fuel you already have.'),
+    int('monsters.fuel20', 5, 0, 100, 'Fuel (20)', 'per day at most'),
+    int('monsters.fuel50', 2, 0, 100, 'Fuel (50)', 'per day at most'),
+    int('monsters.pause_minutes', 60, 5, 1440, 'Without mobility, stop for', 'minutes'),
+    int('monsters.resume_at', 50, 10, 100, 'Start again at mobility')] },
+  { title: 'City Ruins', items: [
+    task('ruins_explore', 'Explore the ruins', 'Each zone twice a day, at a level you have won before.'),
+    many('ruins_explore.zones', ['refugee', 'academy', 'capital', 'industry', 'military'], 'Zones', [['refugee', 'Refugee Rescue'],
+      ['academy', 'Academy Action'], ['capital', 'Capital Capture'], ['industry', 'Industrial Recovery'], ['military', 'Military Zone']]),
+    task('ruins_rally', 'Rally on the ruins', 'Two a day, with one army. Your alliance sees them.'),
+    pick('ruins_rally.mode', 'join', 'Rallies', [['join', 'Join those of my alliance'], ['start', 'Start one myself'], ['both', 'Join one, otherwise start one']]),
+    pick('ruins_rally.minutes', 5, 'My own rally waits', [[5, '5 minutes'], [10, '10 minutes'], [30, '30 minutes']])] },
+  { title: 'Troops', items: [
+    task('recruit', 'Train troops', 'Collects finished troops and trains new ones.'),
+    { type: 'buildings', path: 'recruit.buildings', label: 'Buildings' },
+    bool('recruit.speedups', false, 'Finish trainings with speedups', 'Only speedups you already have. Uses resources faster.'),
+    ...[['r', 'Recruitment', [300, 20, 5, 2]], ['g', 'General', [30, 0, 0, 0]]].flatMap(([k, name, def]) =>
+      [[5, '5 min'], [60, '1 hour'], [120, '2 hours'], [480, '8 hours']].map(([m, t], i) =>
+        int(`recruit.${k}${m}`, def[i], 0, 999, `${name} speedup, ${t}`, 'per day at most'))),
+    int('recruit.speedup_waste', 30, 0, 480, 'Waste at most', 'minutes per training'),
+    task('heal', 'Heal wounded troops', 'Costs resources.')] },
+  { title: 'City resources', items: [
+    task('collect', 'Collect from the buildings in the city'),
+    many('collect.resources', RES.map(r => r[0]), 'From', [['food', 'Farms'], ['oil', 'Refineries'], ['steel', 'Steel mills'], ['mineral', 'Mineral mines']]),
+    task('harvest', 'Use the Harvest skill', 'Only if you have learned it.'),
+    task('market_sell', 'Sell at the Black Market', 'Sells for Cash, once per refresh of the market.'),
+    many('market_sell.resources', RES.map(r => r[0]), 'Sell', RES),
+    task('depot_sale', 'Free offers of the Depot'),
+    pick('depot_sale.resource', 'food', 'Take', [['food', 'Food'], ['oil', 'Oil'], ['steel', 'Steel'], ['crystal', 'Power ore']]),
+    task('ranking', 'Collect the Ranking reward')] },
+  { title: 'Alliance', items: [
+    task('alliance_help', 'Help the alliance', 'Presses Help All.'),
+    task('alliance_donate', 'Donate to alliance technology', 'Donates steel.'),
+    int('alliance_donate.max_donations', 20, 1, 50, 'Donations each time, at most'),
+    task('alliance_institute', 'Give Tech Chips to the Alliance Institute'),
+    int('alliance_institute.max_chips', 50, 1, 50, 'Tech Chips per day, at most'),
+    task('elite_zombie', 'Challenge Elite Zombie', 'The 2 free battles a day. No troops are lost.')] },
+  { title: 'Uranium', note: 'From city level 30.', items: [
+    task('uranium', 'Collect uranium'),
+    task('deep_mining', 'Deep mining', 'Takes the best mine that nobody holds. Never attacks players.'),
+    int('deep_mining.collect_after', 12, 1, 48, 'Collect from the mine after', 'hours')] },
+  { title: 'World battle', note: 'Every second Sunday, when two worlds fight.', items: [
+    bool('world_battle.troops_home', false, 'Keep the troops home', 'Calls back the fleets and sends none until it is over.'),
+    task('shield', 'Keep a Peace Shield up', 'Uses free charges first, then shields from your bag.')] },
+];
+export const ITEMS = SECTIONS.flatMap(s => s.items);
+// the order in which the bot runs them
+export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_institute', 'elite_zombie', 'heal', 'ruins_rally', 'ruins_explore', 'monsters',
+  'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining'];
+
+const whole = (v, min, max, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
+const building = (name, enabled = true) => ({ name, enabled, level: 0, troop: 1, amount: 0 });
+
+// Returns complete, valid settings, whatever goes in. level 0 = highest, amount 0 = as many as possible.
+export function clean(input) {
+  const inp = input && typeof input === 'object' ? input : {}, out = { v: 1, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
+  for (const f of ITEMS) {
+    if (!f.path) continue;
+    const [a, b] = f.path.split('.'), v = Object.hasOwn(inp, a) ? inp[a]?.[b] : undefined, keys = f.options?.map(o => o[0]);
+    (out[a] ??= {})[b] = f.type === 'bool' ? (typeof v === 'boolean' ? v : f.def)
+      : f.type === 'int' ? whole(v, f.min, f.max, f.def)
+      : f.type === 'pick' ? (keys.includes(v) ? v : f.def)
+      : f.type === 'many' ? (Array.isArray(v) ? keys.filter(k => v.includes(k)) : [...f.def])
+      : f.type === 'order' ? (Array.isArray(v) ? [...new Set(v)].filter(k => keys.includes(k)) : [...f.def])
+      : buildings(v);
+  }
+  return out;
+}
+function buildings(v) {
+  if (!Array.isArray(v)) return ['Camp 1', 'Camp 2', 'Factory 1', 'Factory 2', 'Workshop 1'].map(n => building(n));
+  const count = {};
+  return v.slice(0, 9).flatMap(b => {
+    const kind = KINDS.find(k => String(b?.name).startsWith(k));
+    if (!kind) return [];
+    count[kind] = (count[kind] ?? 0) + 1;
+    return [{ name: `${kind} ${count[kind]}`, enabled: b.enabled !== false, level: whole(b.level, 0, 10, 0), troop: b.troop === 2 ? 2 : 1, amount: whole(b.amount, 0, 1e6, 0) }];
+  });
+}
+
+// What has to be put right before saving: [[section title, text]].
+export function problems(c) {
+  const on = t => c.tasks.includes(t), out = [], say = (bad, where, text) => bad && out.push([where, text]);
+  say(on('gather') && !c.gather.resources.length, 'Gathering', 'Pick at least one resource to gather.');
+  say(c.gather.min_level > c.gather.max_level, 'Gathering', 'The lowest tile level is above the level to start at.');
+  say(c.monsters.min_level > c.monsters.max_level, 'Monsters', 'The from level is above the to level.');
+  say(c.monsters.use_items && !c.monsters.fuel20 && !c.monsters.fuel50, 'Monsters', 'Allow at least one fuel per day, or switch fuel off.');
+  say(on('ruins_explore') && !c.ruins_explore.zones.length, 'City Ruins', 'Pick at least one zone to explore.');
+  say(on('recruit') && !c.recruit.buildings.some(b => b.enabled), 'Troops', 'Switch on at least one building.');
+  say(on('collect') && !c.collect.resources.length, 'City resources', 'Pick at least one kind of building to collect from.');
+  say(on('market_sell') && !c.market_sell.resources.length, 'City resources', 'Pick at least one resource to sell.');
+  return out;
+}

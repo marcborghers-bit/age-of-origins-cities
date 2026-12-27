@@ -1,0 +1,24 @@
+name = "aoo-cities"
+main = "service.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ORIGINS = "https://marcborghers-bit.github.io"
+
+# .github/workflows/online.yml fills in the number of the database
+[[d1_databases]]
+binding = "DB"
+database_name = "aoo-cities"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[ratelimits]]
+name = "CALLS"
+namespace_id = "2001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "TRIES"
+namespace_id = "2002"
+simple = { limit = 20, period = 60 }

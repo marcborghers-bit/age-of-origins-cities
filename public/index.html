@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>City planner for Age of Origins</title>
+<meta name="description" content="Choose for each of your cities what the bot does: gathering, monsters, troops, alliance and more.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://aoo-cities.getallenstraat.workers.dev http://localhost:8787; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><img src="icon.svg" alt="" width="32" height="32">City planner</h1>
+  <button id="account-open" class="plain" hidden></button>
+</header>
+<main>
+  <p id="wait">Loading…</p>
+
+  <section id="enter" hidden>
+    <div class="intro">
+      <h2>Tell the bot what to do in your city</h2>
+      <p>Add your Age of Origins cities, choose what happens in each one, and save. The person who runs the bot sees your settings and picks the cities it works on.</p>
+      <p class="note">This account is only for this page. Never fill in your game, Facebook or Google password here.</p>
+    </div>
+    <form id="enter-form" class="card">
+      <h2 id="enter-title">Log in</h2>
+      <label for="user">User name</label>
+      <input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required>
+      <div id="code-row" hidden><label for="code">Recovery code</label>
+        <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></div>
+      <label for="pass" id="pass-label">Password</label>
+      <input id="pass" type="password" autocomplete="current-password" maxlength="200" required>
+      <p id="pass-hint" class="note" hidden>At least 10 characters. Use one you don't use anywhere else.</p>
+      <p class="error" id="enter-error" role="alert"></p>
+      <button id="enter-go" class="main">Log in</button>
+      <p class="links"><button type="button" class="link" data-mode="login">Log in</button><button type="button" class="link" data-mode="register">Create an account</button><button type="button" class="link" data-mode="recover">Forgot your password?</button></p>
+    </form>
+  </section>
+
+  <section id="work" hidden>
+    <nav id="cities" aria-label="Your cities"></nav>
+    <form id="city" novalidate>
+      <div class="card who">
+        <div><label for="city-name">City name in the game</label><input id="city-name" maxlength="30" autocomplete="off" spellcheck="false"></div>
+        <div><label for="city-nation">Nation number</label><input id="city-nation" type="number" inputmode="numeric" min="1" max="99999" placeholder="123"></div>
+        <div id="copy-row"><label for="copy">Copy settings from</label><select id="copy"></select></div>
+      </div>
+      <p class="note gold">The bot never spends gold.</p>
+      <div id="sections"></div>
+      <p><button type="button" id="remove" class="danger">Remove this city</button></p>
+      <div class="bar"><p id="say" role="status"></p><button id="save" class="main">Save</button></div>
+    </form>
+  </section>
+</main>
+
+<dialog id="account" aria-labelledby="account-title">
+  <h2 id="account-title">Your account</h2>
+  <h3>Bot key</h3>
+  <p id="key-text"></p>
+  <button id="key-new"></button>
+  <h3>Change password</h3>
+  <form id="password-form">
+    <label for="old">Current password</label><input id="old" type="password" autocomplete="current-password" maxlength="200" required>
+    <label for="new">New password, at least 10 characters</label><input id="new" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+    <button>Change password</button>
+  </form>
+  <h3>Delete account</h3>
+  <form id="delete-form">
+    <label for="gone">Password. This removes your account and all your cities.</label><input id="gone" type="password" autocomplete="current-password" maxlength="200" required>
+    <button class="danger">Delete my account</button>
+  </form>
+  <p id="account-say" role="status"></p>
+  <p class="ends"><button id="logout">Log out</button><button id="account-close" class="main">Close</button></p>
+</dialog>
+
+<dialog id="secret" aria-labelledby="secret-title">
+  <h2 id="secret-title"></h2>
+  <p id="secret-text"></p>
+  <output id="secret-value"></output>
+  <p class="ends"><button id="secret-copy">Copy</button><button id="secret-close" class="main">I have saved it</button></p>
+</dialog>
+
+<dialog id="ask" aria-labelledby="ask-text">
+  <p id="ask-text"></p>
+  <p class="ends"><button id="ask-no">Cancel</button><button id="ask-yes" class="danger"></button></p>
+</dialog>
+
+<footer>
+  <p>Made by a player, not by Camel Games. Bots are against the game's terms of service, and an account that uses one can be banned.</p>
+  <p>Stored: your user name, your cities and their settings. No e-mail address, no game login. You can delete everything under your account.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
