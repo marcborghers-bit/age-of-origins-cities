@@ -1,9 +1,9 @@
 // Warnings on Telegram when a bot cannot get the game working again, or is not heard from any more.
 // The secret TELEGRAM_TOKEN switches it on. A bot reports to /bot/status (bot/watch.py there).
-import { random, same, sha } from './crypto.js';
+import { same, sha } from './crypto.js';
 import { Fail, paid, pays } from './pay.js';
 
-const MIN = 6e4, SILENT = 20 * MIN, OLD = 24 * 60 * MIN, CODE = 15 * MIN; // silent for longer than OLD: no use to warn any more
+const MIN = 6e4, SILENT = 20 * MIN, OLD = 24 * 60 * MIN, CODE = 15 * MIN, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // silent for longer than OLD: no use to warn any more
 const TEXT = {
   game: 'The game does not react any more. The bot started it again, but that did not help. Please look at the computer the bot runs on. (If the game itself is down for maintenance, the bot goes on by itself afterwards.)',
   emulator: 'The bot cannot reach BlueStacks. Please check on the computer that BlueStacks is running.',
@@ -72,13 +72,15 @@ export const state = (env, me) => on(env) ? show(me) : null; // null = not offer
 
 export const TELEGRAM = {
   async '/telegram'(env, b, me) { return state(env, me) },
-  // a link that opens Telegram; pressing Start there connects that chat
+  // a link that opens Telegram; pressing Start there connects that chat. The link does nothing on a device
+  // without the app: the code can also be sent to the bot by hand, from another device
   async '/telegram/start'(env, b, me, origin) {
     if (!on(env)) throw new Fail(400, 'telegram');
-    const { username } = await telegram(env, 'getMe'), code = random(16);
+    const { username } = await telegram(env, 'getMe'), code = [...crypto.getRandomValues(new Uint8Array(8))].map(x => LETTERS[x & 31]).join('').replace(/^.{4}/, '$&-');
+    const trouble = (await telegram(env, 'getWebhookInfo')).last_error_message ?? ''; // could Telegram reach us so far?
     await telegram(env, 'setWebhook', { url: origin + '/bot/telegram', secret_token: await hookSecret(env), allowed_updates: ['message'] });
     await env.DB.prepare('UPDATE account SET telegram_code = ?, telegram_until = ? WHERE id = ?').bind(await sha(code), Date.now() + CODE, me.id).run();
-    return { url: `https://t.me/${username}?start=${code}` };
+    return { url: `https://t.me/${username}?start=${code}`, bot: '@' + username, code, trouble };
   },
   async '/telegram/stop'(env, b, me) {
     await env.DB.prepare('UPDATE account SET telegram = NULL, telegram_code = NULL WHERE id = ?').bind(me.id).run();
@@ -101,13 +103,14 @@ export async function hook(env, req) {
   if (!on(env) || !same(req.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '', await hookSecret(env))) return new Response(null, { status: 403 });
   const m = (await req.json().catch(() => null))?.message, chat = m?.chat?.type === 'private' && String(m.chat.id), text = String(m?.text ?? '');
   if (chat) {
-    const code = text.match(/^\/start ([0-9a-f]{32})$/)?.[1];
-    let answer = /^\/start\b/.test(text) && 'Open the City planner, go to your account and choose Connect Telegram. The link there works for 15 minutes.';
-    if (code) {
-      const r = await env.DB.prepare('UPDATE account SET telegram = ?, telegram_code = NULL WHERE telegram_code = ? AND telegram_until > ? RETURNING name').bind(chat, await sha(code), Date.now()).first();
+    const code = text.trim().toUpperCase().match(/^(?:\/START )?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
+    let answer = 'To get warnings here, open the City planner, go to your account and choose Connect Telegram. Then send me the code that you see there. It works for 15 minutes.';
+    if (code && !(await env.TRIES.limit({ key: 'telegram:' + chat })).success) answer = 'Too many tries. Wait a minute and try again.';
+    else if (code) {
+      const r = await env.DB.prepare('UPDATE account SET telegram = ?, telegram_code = NULL WHERE telegram_code = ? AND telegram_until > ? RETURNING name').bind(chat, await sha(`${code[1]}-${code[2]}`), Date.now()).first();
       if (r) answer = `Connected to the City planner account ${r.name}. You get a message here when your bot has a problem that it cannot solve. Send /stop to end that.`;
     } else if (text === '/stop') { await forget(env, chat); answer = 'Stopped. You get no more warnings here.' }
-    if (answer) await say(env, chat, answer).catch(() => { });
+    await say(env, chat, answer).catch(() => { });
   }
   return new Response(null); // always good, else Telegram sends it again
 }

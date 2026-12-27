@@ -18,6 +18,8 @@ class Handler(BaseHTTPRequestHandler):
             code = 500
         elif method == "getMe":
             result = {"username": "fake_bot"}
+        elif method == "getWebhookInfo":
+            result = {"url": ""}
         elif method == "setWebhook":
             hook.update(p)
         elif method == "sendMessage" and blocked.is_set():

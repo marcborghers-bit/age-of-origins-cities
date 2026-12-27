@@ -385,7 +385,7 @@ function telegram(text = '') {
   if (!t) return;
   $('telegram-text').textContent = t.on ? 'Telegram is connected. You get one message when the bot has a problem that it cannot solve, such as a game that does not react any more. Paused cities give no warning.'
     : 'Get a message on Telegram when the bot has a problem that it cannot solve, such as a game that does not react any more. Do this on a device where you use Telegram.';
-  $('telegram-start').hidden = t.on; $('telegram-open').hidden = true;
+  $('telegram-start').hidden = t.on; $('telegram-open').hidden = $('telegram-hand').hidden = true;
   $('telegram-silent-row').hidden = $('telegram-test').hidden = $('telegram-stop').hidden = !t.on;
   $('telegram-silent').checked = t.silent;
 }
@@ -399,8 +399,9 @@ $('telegram-start').onclick = async () => {
   const start = $('telegram-start');
   start.disabled = true; $('telegram-say').textContent = '';
   try {
-    $('telegram-open').href = (await call('/telegram/start')).url;
-    start.hidden = true; $('telegram-open').hidden = false;
+    const r = await call('/telegram/start');
+    $('telegram-open').href = r.url; $('telegram-bot').textContent = r.bot; $('telegram-code').textContent = r.code;
+    start.hidden = true; $('telegram-open').hidden = $('telegram-hand').hidden = false;
     $('telegram-say').textContent = 'Open Telegram and press Start there. Then come back here.';
     clearInterval(looking);
     const until = Date.now() + 9e5;

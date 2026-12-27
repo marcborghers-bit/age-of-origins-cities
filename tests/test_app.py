@@ -209,12 +209,13 @@ def warning_test():
     new = lambda: [m["text"] for m in sent[seen:]]
     assert status(key="aoo_no")[0] == 401 and status()[0] == 200
     seen = len(sent)
+    chat_id = lambda n: sum(m["chat_id"] == n for m in sent)
     assert status("game")[0] == 200 and not new()  # nobody connected yet
     # connecting
     assert post("/telegram/test", token=t)[1] == {"error": "telegram"}
     code = post("/telegram/start", token=t)[1]["url"].removeprefix("https://t.me/fake_bot?start=")
     assert fake.hook["url"] == PAGE + "/bot/telegram" and chat("/start " + code, secret="wrong") == 403
-    chat("/start " + "0" * 32), chat("/start " + code, kind="group")
+    chat("/start AAAA-1111"), chat("/start " + code, kind="group")
     assert post("/telegram", token=t)[1] == {"on": False, "silent": True}
     assert chat("/start " + code) == 200 and post("/telegram", token=t)[1]["on"] and "Warned" in sent[-1]["text"]
     chat("/start " + code, 99)  # works once
@@ -259,6 +260,15 @@ def warning_test():
     # no subscription: the bot does nothing, so silence is no problem
     status(), sql("UPDATE account SET admin = 0 WHERE name_key = 'warned'"), old(), cron()
     assert len(new()) == 1
+    # by hand: anything gets an answer, the code works without /start; guessing is stopped
+    post("/telegram/stop", token=t)
+    chat("hello", 55), chat("/start", 55)
+    assert chat_id("55") == 2 and "send me the code" in sent[-1]["text"]
+    chat(post("/telegram/start", token=t)[1]["code"].lower().replace("-", ""), 55)
+    assert post("/telegram", token=t)[1]["on"] and "Connected" in sent[-1]["text"]
+    for _ in range(22):
+        chat("ABCD-1234", 56)
+    assert "Too many" in sent[-1]["text"]
     # stopping: on the page, on Telegram, by blocking the bot
     def connect():
         chat("/start " + post("/telegram/start", token=t)[1]["url"].split("=")[1])
@@ -447,8 +457,11 @@ def page_test(p):
     page.click("#telegram-start")
     link = page.locator("#telegram-open")
     expect(link).to_be_visible()
+    expect(page.locator("#telegram-hand")).to_contain_text("@fake_bot")
+    if SHOTS:
+        page.screenshot(path=SHOTS / "13-telegram-code.png")
     shot("11-telegram")
-    chat("/start " + link.get_attribute("href").split("=")[1])
+    chat(page.inner_text("#telegram-code"))
     expect(page.locator("#telegram-text")).to_contain_text("is connected", timeout=10000)
     expect(page.locator("#telegram-silent")).to_be_checked()
     page.click("#telegram-test")

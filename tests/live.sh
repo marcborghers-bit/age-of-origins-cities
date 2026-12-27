@@ -22,5 +22,5 @@ bot /bot/cities '{}' "$LINKED" | jq -e '(.cities | length) == 1' > /dev/null
 bot /bot/version '{}' "$LINKED" | jq -e 'type == "object"' > /dev/null
 bot /bot/status '{"problem":""}' "$LINKED" | jq -e 'type == "object"' > /dev/null
 # Telegram knows the token and accepts the webhook
-send /telegram/start '{}' | jq -e '.url | startswith("https://t.me/")' > /dev/null
+send /telegram/start '{}' | jq -er 'select(.url | startswith("https://t.me/")) | "Telegram \(.bot), last delivery error: " + (.trouble | if . == "" then "none" else . end)'
 echo "The service works."
