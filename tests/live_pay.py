@@ -17,47 +17,43 @@ def register(page):
     page.wait_for_selector('#plan:visible')
 
 
-def methods(page):
-    """The ways to pay that the payment page offers."""
-    try:
-        page.wait_for_selector('#cardNumber, [data-testid$="-accordion-item"], [data-testid$="-accordion-item-button"], [name=payment-method-accordion-item-title]', state='attached', timeout=20000)
-    except Exception:
+def frame(page, selector):
+    """The frame of the payment page that holds this field."""
+    for _ in range(60):
         for f in page.frames:
-            print('Frame', f.url.split('#')[0].split('?')[0], f.evaluate('''() => [...document.querySelectorAll('input, button, select, [data-testid], [role=alert]')]
-                .map(e => [e.tagName, e.id, e.name, e.type, e.dataset.testid, e.getAttribute('data-value')].filter(Boolean).join(' ')).slice(0, 50)'''))
-        raise
-    page.wait_for_timeout(3000)
-    ids = page.eval_on_selector_all('[data-testid]', 'es => es.map(e => e.dataset.testid)')
-    return sorted({m[1] for i in ids if (m := re.match(r'([a-z_]+)-(?:accordion-item|tab)', i))}) or ['card (only)']
+            if f.locator(selector).count():
+                return f
+        page.wait_for_timeout(500)
+    raise SystemExit('Not on the payment page: ' + selector)
 
 
 def checkout(page, button):
     page.click(f'#plan-buttons >> text={button}')
     page.wait_for_url(re.compile(r'https://checkout\.stripe\.com/.*'), timeout=45000)
-    found = methods(page)
-    text = page.inner_text('body')
-    print(button, '| ways to pay:', ', '.join(found), '| in euro:', '€' in text, '| Bancontact named:', 'bancontact' in text.lower())
+    frame(page, '#payment-numberInput'); page.wait_for_timeout(2000)
+    euro = [f for f in page.frames if f.locator('#currency-eur').count()]  # outside the euro countries Stripe offers another currency too
+    if euro:
+        euro[0].locator('#currency-eur').check(force=True); page.wait_for_timeout(3000)
+    form = frame(page, '#payment-numberInput').inner_text('body').lower()
+    print(button, '| amount:', page.inner_text('[data-testid=product-summary-total-amount]').split(), '| choice of currency:', bool(euro),
+          '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'link', 'klarna') if w in form])
 
 
 def pay(page):
-    card = page.locator('[data-testid=card-accordion-item-button]')
-    if card.count() and not page.locator('#cardNumber').is_visible():
-        card.first.click(force=True)
-    for field, value in {'#email': 'test@example.com', '#cardNumber': '4242424242424242', '#cardExpiry': '12 / 34', '#cardCvc': '123',
-                         '#billingName': 'Test Player'}.items():
-        if page.locator(field).count():
-            page.locator(field).press_sequentially(value, delay=40)
-    if page.locator('#billingCountry').count():
-        page.select_option('#billingCountry', 'BE')
-    box = page.locator('#enableStripePass')
+    f = frame(page, '#payment-numberInput')
+    f.select_option('#payment-countryInput', 'BE')
+    box = f.locator('#payment-linkOptInInput')
     if box.count() and box.is_checked():
         box.uncheck(force=True)
-    page.click('[data-testid=hosted-payment-submit-button]')
+    for field, value in {'#linkAuthentication-emailInput': 'test@example.com', '#payment-numberInput': '4242424242424242',
+                         '#payment-expiryInput': '1234', '#payment-cvcInput': '123', '#payment-nameInput': 'Test Player'}.items():
+        if f.locator(field).count():
+            f.locator(field).press_sequentially(value, delay=40)
+    f.click('[data-testid=payment-form-submit-button]')
     try:
-        page.wait_for_url(SITE + '/**', timeout=60000)
+        page.wait_for_url(SITE + '/**', timeout=40000)
     except Exception:
-        print('Not paid. Field errors:', page.locator('.FieldError').all_inner_texts(),
-              '| robot check:', any('hcaptcha' in f.url for f in page.frames))
+        print('Not paid. Said:', [t for g in page.frames for t in g.locator('[role=alert], .Error, .p-FieldError').all_inner_texts() if t][:5])
         raise SystemExit(1)
 
 
