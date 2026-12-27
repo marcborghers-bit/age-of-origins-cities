@@ -9,6 +9,8 @@ trap 'send /account/delete "{\"pass\":\"$PASS\"}" > /dev/null' EXIT
 send /city '{"name":"Check","nation":1,"config":{"tasks":["gather"]}}' | jq -e '.config.tasks == ["gather"]' > /dev/null
 ID=$(send /me '{}' | jq -er '.cities[0].id')
 send /city/pause "{\"id\":\"$ID\",\"minutes\":null}" | jq -e '.paused == -1' > /dev/null
+send /lang '{"lang":"nl"}' > /dev/null && send /me '{}' | jq -e '.lang == "nl"' > /dev/null
+curl -sS --fail-with-body "$S/words.js" | cmp - "$(dirname "$0")/../public/words.js"
 KEY=$(send /key '{}' | jq -er .key)
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" "$S/bot/cities" | jq -e '.all == false and (.cities | length) == 1' > /dev/null
 # connecting a computer with a code
