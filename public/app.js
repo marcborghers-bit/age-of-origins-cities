@@ -115,7 +115,7 @@ function plan() {
   const card = b('Card and invoices', () => away('/pay/card'), p.late);
   $('plan-buttons').replaceChildren(...p.late ? [card, stop] : p.ending ? [b('Keep my subscription', async () => { me.pay = await call('/pay/stop', { stop: false }) }, true), card]
     : p.until ? [stop, card] : Object.entries(PLANS).map(([key, { months, cents }]) =>
-      b(`$${cents / 100} ${months === 1 ? 'every month' : `every ${months} months`}`, () => away('/pay', { plan: key }), true)));
+      b(`€${cents / 100} ${months === 1 ? 'every month' : `every ${months} months`}`, () => away('/pay', { plan: key }), true)));
 }
 async function away(path, body) {
   if (!await leave()) return;

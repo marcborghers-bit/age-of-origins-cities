@@ -113,7 +113,7 @@ def pay_test():
     assert abs(pay()["until"] - time.time() - 180 * 86400) < 60
     assert post("/pay", {"plan": "month"}, t)[1] == {"error": "paid"}
     assert len({p["lookup_key"] for p in fake.prices}) == len(fake.prices) == 2, fake.prices
-    assert {(p["unit_amount"], p["recurring[interval_count]"], p["currency"]) for p in fake.prices} == {("1000", "1", "usd"), ("5000", "6", "usd")}
+    assert {(p["unit_amount"], p["recurring[interval_count]"], p["currency"]) for p in fake.prices} == {("1000", "1", "eur"), ("5000", "6", "eur")}
     # Stripe is down: nothing changes for who paid
     fake.down.set()
     old()
@@ -239,13 +239,13 @@ def page_test(p):
     # no subscription yet: the bot does nothing here
     assert [(c["paid"], c["paused"]) for c in got] == [(False, -1)] * 2
     page.fill("#city-nation", "125")
-    page.click("text=$10 every month")
+    page.click("text=€10 every month")
     page.click("#ask-no")  # not saved yet
     page.fill("#city-nation", "123")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
     shot("7-subscribe")
-    page.click("text=$10 every month")
+    page.click("text=€10 every month")
     expect(page.locator("#plan-text")).to_contain_text("renews on")
     assert page.url == PAGE + "/"
     shot("8-subscribed")

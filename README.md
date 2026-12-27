@@ -26,7 +26,7 @@ A bot key gives the cities of its own account. The key of an admin gives those o
 
 ## Payments
 
-`service/pay.js` sells subscriptions through Stripe: $10 every month or $50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
+`service/pay.js` sells subscriptions through Stripe: €10 every month or €50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
 
 - **On:** store a Stripe test key as the secret `STRIPE_KEY` of the Worker (Cloudflare dashboard: aoo-cities > Settings > Variables and Secrets, type Secret). Never put a key in this repository. Without the key nobody has to pay.
 - **Only test mode:** `pays` refuses live keys. Before going live, change that, replace the test text on the page (`plan-test`), and empty the test data: `UPDATE account SET customer = NULL, sub = '{}', checked = 0;`

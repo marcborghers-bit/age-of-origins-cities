@@ -1,6 +1,6 @@
 // Everything a city can be set to. Used by the page (to draw the form) and by the Cloudflare
 // Worker (to check what is saved). The bot has its own list of the same settings: bot/online.py.
-// What a subscription costs: every so many months, in US dollar cents.
+// What a subscription costs: every so many months, in euro cents.
 export const PLANS = { month: { months: 1, cents: 1000 }, half: { months: 6, cents: 5000 } };
 
 // How a player logs in to the game. Only the kind and a nickname are kept, never a password.

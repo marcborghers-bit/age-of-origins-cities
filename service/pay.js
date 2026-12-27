@@ -54,9 +54,9 @@ export async function refresh(env, accounts) {
 }
 
 async function price(env, plan) {
-  const { cents, months } = PLANS[plan], lookup_key = `aoo_${months}m_${cents}`;
+  const { cents, months } = PLANS[plan], lookup_key = `aoo_${months}m_${cents}_eur`;
   const { data } = await stripe(env, 'GET', '/prices', { 'lookup_keys[]': lookup_key, active: true, limit: 1 });
-  return (data[0] ?? await stripe(env, 'POST', '/prices', { lookup_key, currency: 'usd', unit_amount: cents, 'recurring[interval]': 'month',
+  return (data[0] ?? await stripe(env, 'POST', '/prices', { lookup_key, currency: 'eur', unit_amount: cents, 'recurring[interval]': 'month',
     'recurring[interval_count]': months, 'product_data[name]': `City planner, ${months === 1 ? 'monthly' : `every ${months} months`}` })).id;
 }
 async function closeOpen(env, customer) { // a payment page left open in another tab must not pay twice
