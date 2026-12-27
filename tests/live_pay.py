@@ -19,7 +19,11 @@ def register(page):
 
 def methods(page):
     """The ways to pay that the payment page offers."""
-    page.wait_for_selector('#cardNumber, [data-testid$="-accordion-item"], [data-testid$="-tab"]', timeout=45000)
+    try:
+        page.wait_for_selector('#cardNumber, [data-testid$="-accordion-item"], [data-testid$="-accordion-item-button"], [name=payment-method-accordion-item-title]', state='attached', timeout=20000)
+    except Exception:
+        print('Payment page looks different:', page.eval_on_selector_all('input, button, iframe, [data-testid]', 'es => es.map(e => [e.tagName, e.id, e.name, e.type, e.dataset.testid].filter(Boolean).join(" ")).slice(0, 60)'))
+        raise
     page.wait_for_timeout(3000)
     ids = page.eval_on_selector_all('[data-testid]', 'es => es.map(e => e.dataset.testid)')
     return sorted({m[1] for i in ids if (m := re.match(r'([a-z_]+)-(?:accordion-item|tab)', i))}) or ['card (only)']
