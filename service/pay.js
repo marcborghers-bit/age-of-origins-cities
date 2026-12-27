@@ -19,7 +19,7 @@ async function stripe(env, method, path, params = {}) {
       headers: { Authorization: 'Bearer ' + env.STRIPE_KEY, 'Stripe-Version': VERSION } });
     body = await r.json();
   } catch (e) { console.error('Stripe', path, e); throw new Fail(502, 'pay') }
-  if (!r.ok) { console.error('Stripe', path, r.status, body.error?.code, body.error?.message); throw new Fail(502, 'pay') }
+  if (!r.ok) { console.error('Stripe', path, r.status, body.error?.code, body.error?.message); throw Object.assign(new Fail(502, 'pay'), { refused: r.status === 400 }) }
   return body;
 }
 
@@ -75,8 +75,11 @@ export const PAY = {
     }
     if ((await sync(env, me)).length) throw new Fail(409, 'paid');
     await closeOpen(env, me.customer);
-    const s = await stripe(env, 'POST', '/checkout/sessions', { mode: 'subscription', customer: me.customer, 'line_items[0][price]': await price(env, b.plan),
-      'line_items[0][quantity]': 1, success_url: origin + '/?paid', cancel_url: origin + '/', expires_at: Math.floor(Date.now() / 1000) + 3600 });
+    const session = { mode: 'subscription', customer: me.customer, 'line_items[0][price]': await price(env, b.plan),
+      'line_items[0][quantity]': 1, success_url: origin + '/?paid', cancel_url: origin + '/', expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    // Bancontact pays the first time, Stripe then collects by SEPA direct debit. If the Stripe account cannot do that: whatever it can.
+    const s = await stripe(env, 'POST', '/checkout/sessions', { ...session, 'payment_method_types[0]': 'card', 'payment_method_types[1]': 'bancontact' })
+      .catch(e => { if (e.refused) return stripe(env, 'POST', '/checkout/sessions', session); throw e });
     return { url: s.url };
   },
   // stop: true = no more charges, the time that was paid for stays; false = go on after all

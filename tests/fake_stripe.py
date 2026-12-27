@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 PORT = 8788
 calls, subs, sessions, prices, configs = [], {}, {}, [], []
 down = threading.Event()  # set: Stripe does not answer
+cards_only = threading.Event()  # set: the account cannot do Bancontact
 
 
 def answer(method, path, p):
@@ -23,6 +24,8 @@ def answer(method, path, p):
     if path == "/checkout/sessions":
         if method == "GET":
             return {"data": [s for s in sessions.values() if s["customer"] == p["customer"] and s["status"] == "open"]}
+        if cards_only.is_set() and "bancontact" in p.values():
+            raise ValueError("Bancontact is not switched on")
         n = f"cs_{len(sessions)}"
         sessions[n] = {**p, "id": n, "status": "open", "url": f"http://localhost:{PORT}/pay/{n}"}
         return sessions[n]
@@ -77,6 +80,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(500, '{"error": {"message": "down"}}')
         try:
             self.reply(200, json.dumps(answer(self.command, url.path.removeprefix("/v1"), dict(parse_qsl(text)))))
+        except ValueError as e:
+            self.reply(400, json.dumps({"error": {"message": str(e)}}))
         except KeyError as e:
             self.reply(404, json.dumps({"error": {"message": str(e)}}))
 

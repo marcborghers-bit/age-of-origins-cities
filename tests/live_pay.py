@@ -1,4 +1,4 @@
-"""Pays on the live app with Stripe's test card, cancels and keeps the subscription, then removes the account.
+"""Pays on the live app with Stripe's test card or test bank (card or bancontact), cancels and keeps the subscription, then removes the account.
 Works only while the service has a Stripe TEST key. Started by hand: workflow "Try a payment".
 Prints no page text: the log of this repository is public."""
 import re, secrets, sys
@@ -39,21 +39,30 @@ def checkout(page, button):
           '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'link', 'klarna') if w in form])
 
 
-def pay(page):
+def pay(page, way='card'):
     f = frame(page, '#payment-numberInput')
-    f.select_option('#payment-countryInput', 'BE')
-    box = f.locator('#payment-linkOptInInput')
-    if box.count() and box.is_checked():
-        box.uncheck(force=True)
-    for field, value in {'#linkAuthentication-emailInput': 'test@example.com', '#payment-numberInput': '4242424242424242',
-                         '#payment-expiryInput': '1234', '#payment-cvcInput': '123', '#payment-nameInput': 'Test Player'}.items():
-        if f.locator(field).count():
-            f.locator(field).press_sequentially(value, delay=40)
+    if way != 'card':
+        f.get_by_text(re.compile(f'^{way}$', re.I)).first.click(); page.wait_for_timeout(2000)
+        print('Fields for', way + ':', f.eval_on_selector_all('input, select', 'es => es.filter(e => e.offsetParent).map(e => e.id)'))
+    values = {'#linkAuthentication-emailInput': 'test@example.com', '#payment-nameInput': 'Test Player'}
+    if way == 'card':
+        f.select_option('#payment-countryInput', 'BE')
+        box = f.locator('#payment-linkOptInInput')
+        if box.count() and box.is_checked():
+            box.uncheck(force=True)
+        values |= {'#payment-numberInput': '4242424242424242', '#payment-expiryInput': '1234', '#payment-cvcInput': '123'}
+    for field, value in values.items():
+        for x in f.locator(field).all():
+            if x.is_visible():
+                x.press_sequentially(value, delay=40)
     f.click('[data-testid=payment-form-submit-button]')
     try:
+        if way != 'card':  # Stripe's stand-in for the bank
+            page.get_by_text(re.compile('authorize test payment', re.I)).first.click(timeout=30000)
         page.wait_for_url(SITE + '/**', timeout=40000)
     except Exception:
-        print('Not paid. Said:', [t for g in page.frames for t in g.locator('[role=alert], .Error, .p-FieldError').all_inner_texts() if t][:5])
+        print('Not paid. Now at', page.url.split('?')[0].split('#')[0][:60], '| said:',
+              [t for g in page.frames for t in g.locator('[role=alert], .Error, .p-FieldError').all_inner_texts() if t][:5])
         raise SystemExit(1)
 
 
@@ -69,6 +78,32 @@ def days(text):
     return (end - datetime.now(timezone.utc)).days
 
 
+def by_card(page):
+    checkout(page, 'every 6 months')
+    page.goto(SITE); page.wait_for_selector('#plan:visible')
+    checkout(page, 'every month')
+    pay(page)
+    assert 26 <= days(plan(page, 'renews on')) <= 31
+    page.click('text=Cancel subscription'); page.click('#ask-yes')
+    assert 26 <= days(plan(page, 'ends on')) <= 31
+    page.click('text=Keep my subscription')
+    plan(page, 'renews on')
+    page.click('text=Card and invoices')
+    page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
+    print('The page with the card and invoices opens.')
+
+
+def by_bancontact(page):
+    checkout(page, 'every month')
+    pay(page, 'bancontact')
+    assert 26 <= days(plan(page, 'renews on')) <= 31
+    page.click('text=Card and invoices')
+    page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
+    page.wait_for_timeout(4000)
+    text = page.inner_text('body').lower()
+    print('Kept for the renewals:', [w for w in ('sepa', 'iban', 'bancontact', 'visa') if w in text])
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(locale='en-US')
@@ -76,18 +111,7 @@ with sync_playwright() as p:
     made = False
     try:
         register(page); made = True
-        checkout(page, 'every 6 months')
-        page.goto(SITE); page.wait_for_selector('#plan:visible')
-        checkout(page, 'every month')
-        pay(page)
-        assert 26 <= days(plan(page, 'renews on')) <= 31
-        page.click('text=Cancel subscription'); page.click('#ask-yes')
-        assert 26 <= days(plan(page, 'ends on')) <= 31
-        page.click('text=Keep my subscription')
-        plan(page, 'renews on')
-        page.click('text=Card and invoices')
-        page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
-        print('The page with the card and invoices opens.')
+        {'card': by_card, 'bancontact': by_bancontact}[sys.argv[1]](page)
         print('All good')
     finally:
         if made:  # ends the subscription too

@@ -8,6 +8,7 @@ const TEXT = {
   city_name: 'Fill in the name of the city as it is in the game.', nation: 'Fill in the nation number, for example 123.', twin: 'You already have a city with this name in this nation.',
   pay: 'The payment service does not answer. Try again in a minute.', paid: 'You already have a subscription. Reload the page.',
   login_name: 'Use a nickname for your login, without @ or quotes. Never a password or an e-mail address.',
+  link: 'This code was used already or is too old. Start again in the bot.',
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
@@ -53,6 +54,7 @@ $('ask-no').onclick = () => $('ask').close('');
 function secret(title, text, value) {
   $('secret-title').textContent = title; $('secret-text').textContent = text; $('secret-value').textContent = value; $('secret-copy').textContent = 'Copy';
   $('secret').showModal();
+  return new Promise(done => $('secret').addEventListener('close', done, { once: true }));
 }
 $('secret-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('secret-value').textContent); $('secret-copy').textContent = 'Copied' }
@@ -81,8 +83,9 @@ $('enter-form').onsubmit = async e => {
     const r = await call('/' + was, { name, pass: await stretch(name, $('pass').value), ...(was === 'recover' && { code: $('code').value }) });
     keep(r.token); $('pass').value = $('code').value = '';
     await load();
-    if (r.recovery) secret('Your recovery code', 'Write this down. It is the only way back in if you forget your password. It is shown once.', r.recovery.match(/.{5}/g).join('-'));
+    if (r.recovery) await secret('Your recovery code', 'Write this down. It is the only way back in if you forget your password. It is shown once.', r.recovery.match(/.{5}/g).join('-'));
     setMode('login');
+    linking();
   } catch (err) { $('enter-error').textContent = message(err) }
   go.disabled = false;
 };
@@ -316,10 +319,42 @@ function buildings(f, get, set) {
   return box;
 }
 
+/* ---- connect a bot: it opens this page at #link=ABCD-1234 ---- */
+let code = null;
+async function linking() {
+  const asked = location.hash.match(/^#link=([a-z0-9]{4}-[a-z0-9]{4})$/i)?.[1].toUpperCase();
+  if (!asked || !me) return; // the code stays in the address until somebody is logged in
+  history.replaceState(null, '', location.pathname);
+  code = asked;
+  $('link-code').textContent = code;
+  linkSay('It can then read your cities and their settings, and nothing else. Did somebody send you this link? Then do not allow it.', false);
+  if (!$('link').open) $('link').showModal();
+  try { await call('/link', { code }) } catch (err) { linkSay(message(err), true) }
+}
+function linkSay(text, done) {
+  $('link-text').textContent = text;
+  $('link-yes').hidden = $('link-no').hidden = done; $('link-close').hidden = !done;
+}
+async function answer(allow) {
+  $('link-yes').disabled = $('link-no').disabled = true;
+  try {
+    await call('/link', { code, allow });
+    if (allow) me.computers++;
+    linkSay(allow ? 'Connected. You can go back to the bot now.' : 'Not connected.', true);
+  } catch (err) { me ? linkSay(message(err), true) : $('link').close() }
+  $('link-yes').disabled = $('link-no').disabled = false;
+}
+$('link-yes').onclick = () => answer(true);
+$('link-no').onclick = () => answer(false);
+$('link-close').onclick = () => $('link').close();
+addEventListener('hashchange', linking);
+
 /* ---- account ---- */
 function keyText() {
   $('key-text').textContent = (me.admin ? 'Your bot sees the cities of all users.' : 'Only needed if you run the bot yourself. It then sees your cities.') + (me.bot ? ' You have a key. A new one replaces it.' : '');
   $('key-new').textContent = me.bot ? 'Make a new bot key' : 'Make a bot key';
+  $('computers').hidden = !me.computers;
+  $('computers-text').textContent = me.computers === 1 ? '1 computer is connected with a code.' : `${me.computers} computers are connected with a code.`;
 }
 $('account-open').onclick = () => { keyText(); $('account-say').textContent = ''; $('account').showModal() };
 $('account-close').onclick = () => $('account').close();
@@ -330,6 +365,11 @@ $('key-new').onclick = async () => {
     me.bot = true; keyText();
     secret('Your bot key', 'Paste this in the settings window of the bot, on the page Online cities. It is shown once. Keep it to yourself.', key);
   } catch (err) { $('account-say').textContent = message(err) }
+};
+$('unlink').onclick = async () => {
+  if (!await ask('Disconnect all computers that were connected with a code? The bot stops getting your settings there.', 'Disconnect')) return;
+  try { await call('/unlink'); me.computers = 0; keyText(); $('account-say').textContent = 'Disconnected.' }
+  catch (err) { $('account-say').textContent = message(err) }
 };
 const wrongPass = err => err.message === 'login' ? 'That is not your current password.' : message(err);
 $('password-form').onsubmit = async e => {
@@ -356,4 +396,4 @@ $('logout').onclick = async () => {
 
 $('login-kind').replaceChildren(...LOGINS.map(([value, name]) => el('option', { value }, name)));
 setMode('login');
-token ? load().catch(err => { if (token) { $('wait').textContent = message(err) } }) : view();
+token ? load().then(linking).catch(err => { if (token) { $('wait').textContent = message(err) } }) : view();

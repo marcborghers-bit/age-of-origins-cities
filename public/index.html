@@ -75,6 +75,7 @@
   <h3>Bot key</h3>
   <p id="key-text"></p>
   <button id="key-new"></button>
+  <div id="computers"><p id="computers-text"></p><button id="unlink">Disconnect all computers</button></div>
   <h3>Change password</h3>
   <form id="password-form">
     <label for="old">Current password</label><input id="old" type="password" autocomplete="current-password" maxlength="200" required>
@@ -95,6 +96,14 @@
   <p id="secret-text"></p>
   <output id="secret-value"></output>
   <p class="ends"><button id="secret-copy">Copy</button><button id="secret-close" class="main">I have saved it</button></p>
+</dialog>
+
+<dialog id="link" aria-labelledby="link-title">
+  <h2 id="link-title">Connect the bot on this computer?</h2>
+  <p>The bot on your computer shows a code. Allow it only if it is exactly this one:</p>
+  <output id="link-code"></output>
+  <p id="link-text" role="status"></p>
+  <p class="ends"><button id="link-no">Don't allow</button><button id="link-yes" class="main">Allow</button><button id="link-close" class="main">Close</button></p>
 </dialog>
 
 <dialog id="ask" aria-labelledby="ask-text">

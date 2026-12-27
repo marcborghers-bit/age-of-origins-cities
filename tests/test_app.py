@@ -86,6 +86,50 @@ def service_test():
     assert post("/me", token=t)[0] == 401 and post("/recover", {"name": "Rival", "pass": a, "code": one["recovery"]})[0] == 403
 
 
+def link_test():
+    """Linking a computer with a code."""
+    link = lambda code, secret, **more: post("/bot/link", {"code": code, "secret": secret * 32, "expires": 600, **more}, origin="")
+    claim = lambda secret: post("/bot/link/claim", {"secret": secret * 32}, origin="")
+    bot = lambda key: post("/bot/cities", token=key, origin="")
+    t = post("/register", {"name": "Linker", "pass": "a" * 64})[1]["token"]
+    post("/city", {"name": "Mine", "nation": 1}, t)
+    by_hand = post("/key", token=t)[1]["key"]
+    assert link("abc", "a")[1] == {"error": "link"} and link("AAAA-1111", "")[1] == {"error": "secret"}
+    assert link("AAAA-1111", "a")[0] == 200 and link("AAAA-1111", "b")[0] == 409
+    assert claim("a")[1] == {"status": "waiting"} and claim("b")[0] == 410
+    assert post("/link", {"code": "AAAA-1111", "allow": True})[0] == 401  # needs a login
+    assert post("/link", {"code": "AAAA-1111"}, t)[0] == 200 and claim("a")[1] == {"status": "waiting"}  # only looked
+    assert post("/link", {"code": "AAAA-1111", "allow": True}, t)[0] == 200
+    assert post("/link", {"code": "AAAA-1111", "allow": True}, t)[0] == 410  # works once
+    got = claim("a")[1]
+    assert got["status"] == "ok" and claim("a")[0] == 410
+    # next to the key made by hand; own cities only, also for an admin
+    sql("UPDATE account SET admin = 1 WHERE name_key = 'linker'")
+    assert bot(by_hand)[1]["all"] is True and bot(got["key"])[1]["all"] is False
+    assert [c["name"] for c in bot(got["key"])[1]["cities"]] == ["Mine"] and "config" in bot(got["key"])[1]["cities"][0]
+    # updates of the bot: nothing there, published, and only with a key and a subscription
+    ask = lambda key: post("/bot/version", token=key, origin="")
+    def download(key):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SERVICE + "/bot/download", headers={"Authorization": "Bearer " + key})) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+    assert ask(got["key"]) == (200, {}) and download(got["key"])[0] == 404 and ask("aoo_no")[0] == 401
+    release = {"version": "1.0.1", "sha256": "ab" * 32, "size": 9, "runtime": "x"}
+    kv("release", json.dumps(release)), kv("file:1.0.1", "the files")
+    assert ask(got["key"])[1] == release and download(got["key"]) == (200, b"the files") and download("aoo_no")[0] == 401
+    sql("UPDATE account SET admin = 0 WHERE name_key = 'linker'")
+    assert ask(got["key"]) == (200, {}) and download(got["key"])[0] == 403
+    # refused, and too old
+    link("BBBB-1111", "b"); link("CCCC-1111", "c")
+    assert post("/link", {"code": "BBBB-1111", "allow": False}, t)[0] == 200 and claim("b")[0] == 410
+    sql("UPDATE link SET until = 1")
+    assert post("/link", {"code": "CCCC-1111", "allow": True}, t)[0] == 410 and claim("c")[0] == 410
+    assert post("/me", token=t)[1]["computers"] == 1 and post("/unlink", token=t)[0] == 200
+    assert bot(got["key"])[0] == 401 and bot(by_hand)[0] == 200
+
+
 def pay_test():
     """Payments, against a made-up Stripe."""
     fake = fake_stripe
@@ -96,9 +140,15 @@ def pay_test():
     city = lambda: post("/bot/cities", token=key, origin="")[1]["cities"][0]
     old = lambda: sql("UPDATE account SET checked = 1 WHERE name_key = 'payer'")  # as if an hour passed
     pay = lambda: post("/me", token=t)[1]["pay"]
-    assert (city()["paid"], city()["paused"]) == (False, -1) and not pay()["on"]
+    assert (city()["paid"], city()["paused"]) == (False, -1) and "config" not in city() and not pay()["on"]
     assert post("/pay", {"plan": "free"}, t)[1] == {"error": "plan"}
     assert post("/pay/stop", {"stop": True}, t)[1] == {"error": "plan"} and post("/pay/card", token=t)[1] == {"error": "plan"}
+    # Bancontact is asked for; without it in the Stripe account the payment page opens all the same
+    post("/pay", {"plan": "month"}, t)
+    assert list(fake.sessions.values())[-1]["payment_method_types[1]"] == "bancontact"
+    fake.cards_only.set()
+    assert post("/pay", {"plan": "month"}, t)[0] == 200 and "payment_method_types[1]" not in list(fake.sessions.values())[-1]
+    fake.cards_only.clear()
     # two payment pages: the first one closes; no second subscription
     first, second = (post("/pay", {"plan": "half"}, t)[1]["url"] for _ in range(2))
     try:
@@ -109,7 +159,7 @@ def pay_test():
     urllib.request.urlopen(second)
     # paid, but the player never came back to the page: the bot finds out
     old()
-    assert (city()["paid"], city()["paused"]) == (True, 0)
+    assert (city()["paid"], city()["paused"]) == (True, 0) and "config" in city()
     assert abs(pay()["until"] - time.time() - 180 * 86400) < 60
     assert post("/pay", {"plan": "month"}, t)[1] == {"error": "paid"}
     assert len({p["lookup_key"] for p in fake.prices}) == len(fake.prices) == 2, fake.prices
@@ -144,12 +194,16 @@ def sql(q):
     subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--command", q], cwd=ROOT / "service", check=True, capture_output=True)
 
 
+def kv(key, value):
+    subprocess.run([*WRANGLER, "kv", "key", "put", key, value, "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+
+
 def page_test(p):
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
     page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-GB")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "status of 40" not in m.text else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "status of 4" not in m.text else None)
 
     def shot(name):
         if SHOTS:
@@ -228,16 +282,8 @@ def page_test(p):
     page.click("#account-close")
     got = post("/bot/cities", token=key, origin="")[1]["cities"]
     assert [c["name"] for c in got] == ["Alfa", "Bravo"]
-    for c in got:
-        assert c["login"] == {"kind": "facebook", "name": "First"}
-        s = c["config"]
-        assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
-        assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
-        assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
-    if SHOTS:
-        (SHOTS / "cities.json").write_text(json.dumps(got))
     # no subscription yet: the bot does nothing here
-    assert [(c["paid"], c["paused"]) for c in got] == [(False, -1)] * 2
+    assert [(c["paid"], c["paused"], "config" in c) for c in got] == [(False, -1, False)] * 2
     page.fill("#city-nation", "125")
     page.click("text=€10 every month")
     page.click("#ask-no")  # not saved yet
@@ -259,6 +305,14 @@ def page_test(p):
     page.go_back()
     page.locator("#cities button", has_text="Bravo").click()
     got = post("/bot/cities", token=key, origin="")[1]["cities"]
+    for c in got:
+        assert c["login"] == {"kind": "facebook", "name": "First"}
+        s = c["config"]
+        assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
+        assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
+        assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
+    if SHOTS:
+        (SHOTS / "cities.json").write_text(json.dumps(got))
     # pause: with a time, then without
     assert got[1]["paused"] == 0 and got[1]["paid"]
     page.fill("#pause-hours", "2")
@@ -281,6 +335,29 @@ def page_test(p):
     if SHOTS:
         page.wait_for_timeout(400)  # the switch slides
         page.screenshot(path=SHOTS / "6-paused.png")
+    # a bot asks to be connected
+    ask = lambda n: post("/bot/link", {"code": f"PAGE-000{n}", "secret": str(n) * 40}, origin="")
+    claim = lambda n: post("/bot/link/claim", {"secret": str(n) * 40}, origin="")
+    ask(1), ask(2)
+    page.goto(PAGE + "/#link=page-0001")
+    expect(page.locator("#link-code")).to_have_text("PAGE-0001")
+    if SHOTS:
+        page.screenshot(path=SHOTS / "9-link.png")
+    page.click("#link-yes")
+    expect(page.locator("#link-text")).to_contain_text("Connected")
+    page.click("#link-close")
+    assert claim(1)[1]["status"] == "ok" and page.url == PAGE + "/"
+    page.goto(PAGE + "/#link=PAGE-0001")
+    expect(page.locator("#link-text")).to_contain_text("used already")
+    expect(page.locator("#link-yes")).to_be_hidden()
+    page.click("#link-close")
+    page.reload()
+    page.click("#account-open")
+    expect(page.locator("#computers-text")).to_contain_text("1 computer")
+    page.click("#unlink")
+    page.click("#ask-yes")
+    expect(page.locator("#computers")).to_be_hidden()
+    page.click("#account-close")
     # phone, in the dark
     page.set_viewport_size({"width": 360, "height": 780})
     page.emulate_media(color_scheme="dark")
@@ -291,6 +368,7 @@ def page_test(p):
     page.click("#logout")
     expect(page.locator("#enter")).to_be_visible()
     shot("5-phone-login")
+    page.goto(PAGE + "/#link=PAGE-0002")  # waits until after the login
     page.click('[data-mode="recover"]')
     page.fill("#user", "tester")
     page.fill("#code", code)
@@ -298,6 +376,13 @@ def page_test(p):
     page.click("#enter-go")
     expect(page.locator("#secret")).to_be_visible()
     page.click("#secret-close")
+    expect(page.locator("#link-code")).to_have_text("PAGE-0002")
+    if SHOTS:
+        page.screenshot(path=SHOTS / "10-link-phone.png")
+    page.click("#link-no")
+    expect(page.locator("#link-text")).to_contain_text("Not connected")
+    page.click("#link-close")
+    assert claim(2)[0] == 410
     page.click("#account-open")
     page.fill("#gone", "a long password")
     page.click("#delete-form button")
@@ -331,6 +416,8 @@ try:
     with sync_playwright() as p:
         page_test(p)
     service_test()
+    address = "10.0.0.3"
+    link_test()
     address = "10.0.0.2"
     pay_test()
     tries_test()

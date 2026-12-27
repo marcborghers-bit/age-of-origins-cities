@@ -1,4 +1,4 @@
-# Tries a subscription on the live app with Stripe's test card. Only by hand, only with a Stripe test key.
+# Tries a subscription on the live app with Stripe's test card and test bank. Only by hand, only with a Stripe test key.
 name: Try a payment
 on: workflow_dispatch
 permissions:
@@ -7,10 +7,14 @@ jobs:
   pay:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [card, bancontact]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: pip install playwright && playwright install --with-deps chromium
-      - run: python tests/live_pay.py
+      - run: python tests/live_pay.py ${{ matrix.way }}

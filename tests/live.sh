@@ -11,4 +11,13 @@ ID=$(send /me '{}' | jq -er '.cities[0].id')
 send /city/pause "{\"id\":\"$ID\",\"minutes\":null}" | jq -e '.paused == -1' > /dev/null
 KEY=$(send /key '{}' | jq -er .key)
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" "$S/bot/cities" | jq -e '.all == false and (.cities | length) == 1' > /dev/null
+# connecting a computer with a code
+CODE="$(openssl rand -hex 2 | tr a-f A-F)-$(openssl rand -hex 2 | tr a-f A-F)"; SECRET=$(openssl rand -hex 32)
+bot() { curl -sS --fail-with-body --retry 5 --retry-delay 5 -X POST -H "Authorization: Bearer ${3:-}" -d "$2" "$S$1"; }
+bot /bot/link "{\"code\":\"$CODE\",\"secret\":\"$SECRET\"}" > /dev/null
+bot /bot/link/claim "{\"secret\":\"$SECRET\"}" | jq -e '.status == "waiting"' > /dev/null
+send /link "{\"code\":\"$CODE\",\"allow\":true}" > /dev/null
+LINKED=$(bot /bot/link/claim "{\"secret\":\"$SECRET\"}" | jq -er .key)
+bot /bot/cities '{}' "$LINKED" | jq -e '(.cities | length) == 1' > /dev/null
+bot /bot/version '{}' "$LINKED" | jq -e 'type == "object"' > /dev/null
 echo "The service works."

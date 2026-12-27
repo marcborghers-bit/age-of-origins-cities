@@ -22,3 +22,8 @@ simple = { limit = 60, period = 60 }
 name = "TRIES"
 namespace_id = "2002"
 simple = { limit = 20, period = 60 }
+
+# updates of the bot
+[[kv_namespaces]]
+binding = "RELEASES"
+id = "8929331376974dbc98b4832c715ae8d7"
