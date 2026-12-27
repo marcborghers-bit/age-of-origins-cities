@@ -8,7 +8,7 @@ A page where players log in, add their Age of Origins cities and choose what the
 
 ## What is stored
 
-User name, cities (name, nation number) and their settings. No e-mail address and no game login. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
+User name, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
 
 ## Putting it online
 
@@ -23,6 +23,15 @@ A pause (`city.paused`) works at once and is not part of the settings. Change th
 A bot key gives the cities of its own account. The key of an admin gives those of everybody. To make an account admin, in the Cloudflare dashboard under D1 > aoo-cities > Console:
 
     UPDATE account SET admin = 1 WHERE name_key = 'user name in lower case';
+
+## Payments
+
+`service/pay.js` sells subscriptions through Stripe: $10 every month or $50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
+
+- **On:** store a Stripe test key as the secret `STRIPE_KEY` of the Worker (Cloudflare dashboard: aoo-cities > Settings > Variables and Secrets, type Secret). Never put a key in this repository. Without the key nobody has to pay.
+- **Only test mode:** `pays` refuses live keys. Before going live, change that, replace the test text on the page (`plan-test`), and empty the test data: `UPDATE account SET customer = NULL, sub = '{}', checked = 0;`
+- The price, the product and the settings of Stripe's card page are made by themselves the first time.
+- Stripe is asked when a player opens the page and at most once an hour for the bot. A subscription that is ended in the Stripe dashboard is noticed then. There is no webhook.
 
 ## Testing
 

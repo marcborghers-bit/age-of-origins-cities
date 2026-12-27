@@ -16,15 +16,18 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import fake_stripe
+
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+address = "10.0.0.1"  # the service counts calls per address; each part of the test has its own
 SERVICE = PAGE = "http://localhost:8787"
 WRANGLER = ["npx", "--yes", "wrangler@4.177.0"]
 
 
 def post(path, body=None, token="", origin=PAGE):
     req = urllib.request.Request(SERVICE + path, json.dumps(body or {}).encode(), {
-        "Content-Type": "application/json", "Authorization": "Bearer " + token, **({"Origin": origin} if origin else {})})
+        "Content-Type": "application/json", "Authorization": "Bearer " + token, "CF-Connecting-IP": address, **({"Origin": origin} if origin else {})})
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.load(r)
@@ -50,6 +53,10 @@ def service_test():
     code, farm = post("/city", {"name": "Farm", "nation": 1, "config": {"tasks": ["gather", "rm -rf"], "monsters": {"armies": 99}, "evil": 1}}, t)
     assert code == 200 and farm["config"]["tasks"] == ["gather"] and farm["config"]["monsters"]["armies"] == 5 and "evil" not in farm["config"]
     assert post("/city", {"name": "farm", "nation": 1}, t)[1] == {"error": "twin"}
+    # the login in the game: a kind and a nickname
+    login = lambda kind, name: post("/city", {"id": farm["id"], "name": "Farm", "nation": 1, "login": {"kind": kind, "name": name}}, t)[1]
+    assert farm["login"] == {"kind": "", "name": ""} and login("google", " Second ")["login"] == {"kind": "google", "name": "Second"}
+    assert login("google", "a@b.c") == login("bank", "x") == {"error": "login_name"}
     # pausing: for a time, until further notice, not any more; saving leaves it alone
     pause = lambda minutes, token=t: post("/city/pause", {"id": farm["id"], "minutes": minutes}, token)
     assert farm["paused"] == 0 and abs(pause(90)[1]["paused"] - time.time() - 5400) < 5
@@ -77,6 +84,55 @@ def service_test():
     assert post("/recover", {"name": "Rival", "pass": b, "code": "nope"})[1] == {"error": "code"}
     assert post("/recover", {"name": "Rival", "pass": b, "code": one["recovery"]})[0] == 200
     assert post("/me", token=t)[0] == 401 and post("/recover", {"name": "Rival", "pass": a, "code": one["recovery"]})[0] == 403
+
+
+def pay_test():
+    """Payments, against a made-up Stripe."""
+    fake = fake_stripe
+    code, me = post("/register", {"name": "Payer", "pass": "a" * 64})
+    t = me["token"]
+    farm = post("/city", {"name": "Farm", "nation": 1}, t)[1]
+    key = post("/key", token=t)[1]["key"]
+    city = lambda: post("/bot/cities", token=key, origin="")[1]["cities"][0]
+    old = lambda: sql("UPDATE account SET checked = 1 WHERE name_key = 'payer'")  # as if an hour passed
+    pay = lambda: post("/me", token=t)[1]["pay"]
+    assert (city()["paid"], city()["paused"]) == (False, -1) and not pay()["on"]
+    assert post("/pay", {"plan": "free"}, t)[1] == {"error": "plan"}
+    assert post("/pay/stop", {"stop": True}, t)[1] == {"error": "plan"} and post("/pay/card", token=t)[1] == {"error": "plan"}
+    # two payment pages: the first one closes; no second subscription
+    first, second = (post("/pay", {"plan": "half"}, t)[1]["url"] for _ in range(2))
+    try:
+        urllib.request.urlopen(first)
+        raise AssertionError("paid twice")
+    except urllib.error.HTTPError as e:
+        assert e.code == 410
+    urllib.request.urlopen(second)
+    # paid, but the player never came back to the page: the bot finds out
+    old()
+    assert (city()["paid"], city()["paused"]) == (True, 0)
+    assert abs(pay()["until"] - time.time() - 180 * 86400) < 60
+    assert post("/pay", {"plan": "month"}, t)[1] == {"error": "paid"}
+    assert len({p["lookup_key"] for p in fake.prices}) == len(fake.prices) == 2, fake.prices
+    assert {(p["unit_amount"], p["recurring[interval_count]"], p["currency"]) for p in fake.prices} == {("1000", "1", "usd"), ("5000", "6", "usd")}
+    # Stripe is down: nothing changes for who paid
+    fake.down.set()
+    old()
+    assert city()["paid"] and pay()["on"] and post("/pay/stop", {"stop": True}, t)[1] == {"error": "pay"}
+    assert post("/account/delete", {"pass": "a" * 64}, t)[1] == {"error": "pay"}
+    fake.down.clear()
+    # the card is refused at a renewal; cancelling then ends it at once
+    s = list(fake.subs.values())[-1]
+    s["status"] = "past_due"
+    old()
+    assert not city()["paid"] and pay()["late"]
+    assert post("/pay/stop", {"stop": True}, t)[1]["late"] is False and s["status"] == "canceled"
+    # a player's own pause is still there after paying; removing the account ends the subscription
+    post("/city/pause", {"id": farm["id"], "minutes": 60}, t)
+    urllib.request.urlopen(post("/pay", {"plan": "month"}, t)[1]["url"])
+    old()
+    assert city()["paid"] and city()["paused"] > time.time()
+    s = list(fake.subs.values())[-1]
+    assert s["status"] == "active" and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and s["status"] == "canceled"
 
 
 def tries_test():
@@ -118,6 +174,11 @@ def page_test(p):
     expect(page.locator("#say")).to_contain_text("name of the city")
     page.fill("#city-name", "Bravo")
     page.fill("#city-nation", "123")
+    page.select_option("#login-kind", label="Facebook")
+    page.fill("#login-name", "me@example.com")
+    page.click("#save")
+    expect(page.locator("#say")).to_contain_text("nickname")
+    page.fill("#login-name", "First")
     gather = section("Gathering")
     gather.get_by_label("Move Steel up").click()
     expect(gather.get_by_label("Move Steel up")).to_be_focused()
@@ -142,6 +203,10 @@ def page_test(p):
     # second city, with the settings of the first
     page.click("#cities .add")
     page.fill("#city-name", "Alfa")
+    expect(page.locator("#login-kind")).to_have_value("facebook")
+    page.select_option("#login-kind", label="Google")
+    page.fill("#login-name", "Second")
+    page.fill("#login-name", "First")  # known: the kind comes along
     page.fill("#city-nation", "123")
     page.select_option("#copy", label="Bravo (#123)")
     page.click("#ask-yes")
@@ -164,14 +229,38 @@ def page_test(p):
     got = post("/bot/cities", token=key, origin="")[1]["cities"]
     assert [c["name"] for c in got] == ["Alfa", "Bravo"]
     for c in got:
+        assert c["login"] == {"kind": "facebook", "name": "First"}
         s = c["config"]
         assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
         assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
     if SHOTS:
         (SHOTS / "cities.json").write_text(json.dumps(got))
+    # no subscription yet: the bot does nothing here
+    assert [(c["paid"], c["paused"]) for c in got] == [(False, -1)] * 2
+    page.fill("#city-nation", "125")
+    page.click("text=$10 every month")
+    page.click("#ask-no")  # not saved yet
+    page.fill("#city-nation", "123")
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    shot("7-subscribe")
+    page.click("text=$10 every month")
+    expect(page.locator("#plan-text")).to_contain_text("renews on")
+    assert page.url == PAGE + "/"
+    shot("8-subscribed")
+    page.click("text=Cancel subscription")
+    page.click("#ask-yes")
+    expect(page.locator("#plan-text")).to_contain_text("ends on")
+    page.click("text=Keep my subscription")
+    expect(page.locator("#plan-text")).to_contain_text("renews on")
+    page.click("text=Card and invoices")
+    expect(page).to_have_title("Card")
+    page.go_back()
+    page.locator("#cities button", has_text="Bravo").click()
+    got = post("/bot/cities", token=key, origin="")[1]["cities"]
     # pause: with a time, then without
-    assert got[1]["paused"] == 0
+    assert got[1]["paused"] == 0 and got[1]["paid"]
     page.fill("#pause-hours", "2")
     page.fill("#pause-minutes", "30")
     page.click("#pause .switch")
@@ -227,8 +316,10 @@ STATE = tempfile.mkdtemp()
 if SHOTS:
     SHOTS.mkdir(parents=True, exist_ok=True)
 subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+fake_stripe.start()
 log = open(Path(STATE) / "service.log", "w+")
-dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE], cwd=ROOT / "service",
+dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE, "--var", "STRIPE_KEY:sk_test_fake",
+                        "--var", f"STRIPE_API:http://localhost:{fake_stripe.PORT}"], cwd=ROOT / "service",
                        stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 try:
     for _ in range(60):
@@ -240,6 +331,8 @@ try:
     with sync_playwright() as p:
         page_test(p)
     service_test()
+    address = "10.0.0.2"
+    pay_test()
     tries_test()
     print("All good")
 except BaseException:

@@ -1,4 +1,4 @@
-import { SECTIONS, KINDS, TASKS, clean, problems } from './schema.js';
+import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, problems } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -6,6 +6,8 @@ const TEXT = {
   busy: 'Too many tries. Wait a minute and try again.', login: 'That user name and password do not match.', code: 'That user name and recovery code do not match.',
   name: 'A user name has 3 to 24 letters or digits, without spaces.', taken: 'That user name is taken. Pick another one.',
   city_name: 'Fill in the name of the city as it is in the game.', nation: 'Fill in the nation number, for example 123.', twin: 'You already have a city with this name in this nation.',
+  pay: 'The payment service does not answer. Try again in a minute.', paid: 'You already have a subscription. Reload the page.',
+  login_name: 'Use a nickname for your login, without @ or quotes. Never a password or an e-mail address.',
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
@@ -85,20 +87,54 @@ $('enter-form').onsubmit = async e => {
   go.disabled = false;
 };
 function view() {
-  $('wait').hidden = true; $('enter').hidden = !!me; $('work').hidden = $('account-open').hidden = !me;
+  $('wait').hidden = true; $('enter').hidden = !!me; $('work').hidden = $('account-open').hidden = !me; plan();
   if (me) $('account-open').textContent = me.name;
 }
 async function load() {
-  me = await call('/me'); city = null;
+  const back = location.search === '?paid'; // from the payment page
+  me = await call('/me', { paid: back }); city = null;
+  if (back) history.replaceState(null, '', '/');
   view();
   open(me.cities[0] ?? null);
 }
 
+/* ---- subscription ---- */
+function plan() {
+  const p = me?.pay;
+  $('plan').hidden = !p; $('plan-error').textContent = '';
+  if (!p) return;
+  const date = new Date(p.until * 1000).toLocaleDateString([], { dateStyle: 'long' });
+  $('plan-text').textContent = p.late ? 'Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.'
+    : p.ending ? `Your subscription ends on ${date}. You will not be charged again.`
+    : p.until ? `Your subscription renews on ${date}.`
+    : 'The bot only works on cities with a subscription. It renews by itself until you cancel. You can do that here at any time, and keep the time you paid for.';
+  const b = (text, run, main) => el('button', { type: 'button', className: main ? 'main' : '', onclick: () => paying(run) }, text);
+  const stop = b('Cancel subscription', async () => {
+    if (await ask(p.late ? 'Cancel your subscription?' : `Cancel your subscription? The bot goes on until ${date}. You will not be charged again.`, 'Cancel subscription')) me.pay = await call('/pay/stop', { stop: true });
+  });
+  const card = b('Card and invoices', () => away('/pay/card'), p.late);
+  $('plan-buttons').replaceChildren(...p.late ? [card, stop] : p.ending ? [b('Keep my subscription', async () => { me.pay = await call('/pay/stop', { stop: false }) }, true), card]
+    : p.until ? [stop, card] : Object.entries(PLANS).map(([key, { months, cents }]) =>
+      b(`$${cents / 100} ${months === 1 ? 'every month' : `every ${months} months`}`, () => away('/pay', { plan: key }), true)));
+}
+async function away(path, body) {
+  if (!await leave()) return;
+  const { url } = await call(path, body);
+  dirty = false; location.href = url;
+}
+async function paying(run) {
+  const all = [...$('plan-buttons').children];
+  all.forEach(b => b.disabled = true); $('plan-error').textContent = '';
+  try { await run(); if (me) plan() } catch (err) { if (me) { plan(); $('plan-error').textContent = message(err) } }
+}
+
 /* ---- cities ---- */
 function open(c) {
-  city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, config: clean({ tasks: START }) };
+  city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, login: me.cities.at(-1)?.login ?? { kind: '', name: '' }, config: clean({ tasks: START }) };
   dirty = false;
   $('city-name').value = city.name; $('city-nation').value = city.nation ?? '';
+  $('login-name').value = city.login.name; $('login-kind').value = city.login.kind;
+  $('logins').replaceChildren(...[...new Set(me.cities.map(x => x.login.name).filter(Boolean))].map(value => el('option', { value })));
   $('pause-hours').value = $('pause-minutes').value = '';
   pause();
   $('remove').hidden = !c; $('save').textContent = c ? 'Save' : 'Add this city';
@@ -117,7 +153,12 @@ const button = (current, onclick, ...kids) => el('button', { type: 'button', onc
 async function go(c) { if (await leave()) { open(c); if (!c) $('city-name').focus() } }
 function say(text) { $('say').textContent = text }
 function touch() { dirty = true; say('Not saved yet') }
-$('city-name').oninput = $('city-nation').oninput = touch;
+$('city-name').oninput = $('city-nation').oninput = $('login-kind').onchange = touch;
+$('login-name').oninput = () => { // a login that is known already: its kind comes along
+  const known = me.cities.find(c => c.login.kind && c.login.name === $('login-name').value);
+  if (known) $('login-kind').value = known.login.kind;
+  touch();
+};
 $('copy').onchange = async () => {
   const from = me.cities.find(c => c.id === $('copy').value);
   $('copy').value = '';
@@ -136,7 +177,7 @@ $('city').onsubmit = async e => {
   const now = city;
   dirty = false; // a change made while saving switches it on again
   try {
-    const saved = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), config });
+    const saved = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), login: { kind: $('login-kind').value, name: $('login-name').value }, config });
     const i = me.cities.findIndex(c => c.id === saved.id);
     i < 0 ? me.cities.push(saved) : me.cities[i] = saved;
     me.cities.sort((a, b) => a.name.localeCompare(b.name));
@@ -145,7 +186,7 @@ $('city').onsubmit = async e => {
     }
   } catch (err) {
     dirty = true; say(message(err));
-    const at = { city_name: 'city-name', twin: 'city-name', nation: 'city-nation' }[err.message];
+    const at = { city_name: 'city-name', twin: 'city-name', nation: 'city-nation', login_name: 'login-name' }[err.message];
     if (at) $(at).focus();
   }
   $('save').disabled = false;
@@ -300,7 +341,7 @@ $('password-form').onsubmit = async e => {
 };
 $('delete-form').onsubmit = async e => {
   e.preventDefault();
-  if (!await ask('Delete your account and all your cities? This cannot be undone.', 'Delete everything')) return;
+  if (!await ask('Delete your account and all your cities? This cannot be undone, and time you paid for is lost.', 'Delete everything')) return;
   try {
     await call('/account/delete', { pass: await stretch(me.name, $('gone').value) });
     $('delete-form').reset(); $('account').close(); keep(null); view();
@@ -313,5 +354,6 @@ $('logout').onclick = async () => {
   keep(null); view();
 };
 
+$('login-kind').replaceChildren(...LOGINS.map(([value, name]) => el('option', { value }, name)));
 setMode('login');
 token ? load().catch(err => { if (token) { $('wait').textContent = message(err) } }) : view();

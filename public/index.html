@@ -38,6 +38,13 @@
     </form>
   </section>
 
+  <section id="plan" class="card" aria-label="Subscription" hidden>
+    <p id="plan-text"></p>
+    <p id="plan-test" class="note">Test mode: no real money is taken. Pay with card number 4242 4242 4242 4242, any date in the future and any code.</p>
+    <div class="adds" id="plan-buttons"></div>
+    <p class="error" id="plan-error" role="alert"></p>
+  </section>
+
   <section id="work" hidden>
     <nav id="cities" aria-label="Your cities"></nav>
     <form id="city" novalidate>
@@ -45,6 +52,9 @@
         <div><label for="city-name">City name in the game</label><input id="city-name" maxlength="30" autocomplete="off" spellcheck="false"></div>
         <div><label for="city-nation">Nation number</label><input id="city-nation" type="number" inputmode="numeric" min="1" max="99999" placeholder="123"></div>
         <div id="copy-row"><label for="copy">Copy settings from</label><select id="copy"></select></div>
+        <div><label for="login-name">Nickname of your login</label><input id="login-name" maxlength="30" list="logins" autocomplete="off" spellcheck="false" placeholder="My first login"><datalist id="logins"></datalist></div>
+        <div><label for="login-kind">Kind of login</label><select id="login-kind"></select></div>
+        <p class="note" id="login-note">Give cities that you open with the same login the same nickname. Never fill in a password or an e-mail address here. Nobody needs your password, also not the person who runs the bot.</p>
       </div>
       <div id="pause" class="card">
         <label class="switch"><input type="checkbox" role="switch" id="pause-on"><span><b>Pause the bot for this city</b><small id="pause-text"></small></span></label>
@@ -73,7 +83,7 @@
   </form>
   <h3>Delete account</h3>
   <form id="delete-form">
-    <label for="gone">Password. This removes your account and all your cities.</label><input id="gone" type="password" autocomplete="current-password" maxlength="200" required>
+    <label for="gone">Password. This removes your account and all your cities. A subscription ends at once.</label><input id="gone" type="password" autocomplete="current-password" maxlength="200" required>
     <button class="danger">Delete my account</button>
   </form>
   <p id="account-say" role="status"></p>
@@ -94,7 +104,7 @@
 
 <footer>
   <p>Made by a player, not by Camel Games. Bots are against the game's terms of service, and an account that uses one can be banned.</p>
-  <p>Stored: your user name, your cities and their settings. No e-mail address, no game login. You can delete everything under your account.</p>
+  <p>Stored: your user name, your cities and their settings. No game login. Payments go through Stripe, which gets your e-mail address and card; here we only keep your customer number and until when you paid. You can delete everything under your account.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>
