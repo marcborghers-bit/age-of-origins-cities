@@ -33,7 +33,7 @@ def checkout(page, button):
     frame(page, '#payment-numberInput'); page.wait_for_timeout(2000)
     euro = [f for f in page.frames if f.locator('#currency-eur').count()]  # outside the euro countries Stripe offers another currency too
     if euro:
-        euro[0].locator('#currency-eur').check(force=True); page.wait_for_timeout(3000)
+        euro[0].locator('#currency-eur').evaluate('e => e.click()'); page.wait_for_timeout(3000)
     form = frame(page, '#payment-numberInput').inner_text('body').lower()
     print(button, '| amount:', page.inner_text('[data-testid=product-summary-total-amount]').split(), '| choice of currency:', bool(euro),
           '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'link', 'klarna') if w in form])
