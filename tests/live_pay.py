@@ -22,7 +22,9 @@ def methods(page):
     try:
         page.wait_for_selector('#cardNumber, [data-testid$="-accordion-item"], [data-testid$="-accordion-item-button"], [name=payment-method-accordion-item-title]', state='attached', timeout=20000)
     except Exception:
-        print('Payment page looks different:', page.eval_on_selector_all('input, button, iframe, [data-testid]', 'es => es.map(e => [e.tagName, e.id, e.name, e.type, e.dataset.testid].filter(Boolean).join(" ")).slice(0, 60)'))
+        for f in page.frames:
+            print('Frame', f.url.split('#')[0].split('?')[0], f.evaluate('''() => [...document.querySelectorAll('input, button, select, [data-testid], [role=alert]')]
+                .map(e => [e.tagName, e.id, e.name, e.type, e.dataset.testid, e.getAttribute('data-value')].filter(Boolean).join(' ')).slice(0, 50)'''))
         raise
     page.wait_for_timeout(3000)
     ids = page.eval_on_selector_all('[data-testid]', 'es => es.map(e => e.dataset.testid)')
