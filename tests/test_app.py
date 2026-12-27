@@ -464,6 +464,15 @@ def page_test(p):
     page.click("#telegram-stop")
     expect(page.locator("#telegram-start")).to_be_visible()
     page.click("#account-close")
+    # a free account sees the prices, but nothing to pay
+    sql("UPDATE account SET admin = 1 WHERE name_key = 'tester'")
+    page.reload()
+    expect(page.locator("#plan-text")).to_contain_text("Your account is free")
+    expect(page.locator("#plan-text")).to_contain_text("€10 every month or €50 every 6 months")
+    expect(page.locator("#plan-buttons button")).to_have_count(0)
+    shot("11-free")
+    sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
+    page.reload()
     # phone, in the dark
     page.set_viewport_size({"width": 360, "height": 780})
     page.emulate_media(color_scheme="dark")

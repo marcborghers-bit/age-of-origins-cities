@@ -41,9 +41,10 @@ export function paid(a) {
   const s = JSON.parse(a.sub);
   return !!a.admin || (s.until ?? 0) + (s.ending ? 0 : GRACE) > Date.now() / 1000;
 }
-// for the page: null = nothing to pay
+// for the page: null = payments are off
 export async function state(env, a, fresh) {
-  if (!pays(env) || a.admin) return null;
+  if (!pays(env)) return null;
+  if (a.admin) return { free: true };
   if (a.customer && (fresh || a.checked < Date.now() - 6e4)) await sync(env, a).catch(() => { }); // else the last copy
   return { until: 0, ending: false, late: false, ...JSON.parse(a.sub), on: paid(a) };
 }

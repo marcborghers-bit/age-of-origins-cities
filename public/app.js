@@ -106,7 +106,13 @@ async function load() {
 function plan() {
   const p = me?.pay;
   $('plan').hidden = !p; $('plan-error').textContent = '';
+  $('plan-test').hidden = !!p?.free;
   if (!p) return;
+  const price = ({ months, cents }) => `€${cents / 100} ${months === 1 ? 'every month' : `every ${months} months`}`;
+  if (p.free) {
+    $('plan-text').textContent = `Your account is free. Other players see their subscription here: ${Object.values(PLANS).map(price).join(' or ')}.`;
+    return $('plan-buttons').replaceChildren();
+  }
   const date = new Date(p.until * 1000).toLocaleDateString([], { dateStyle: 'long' });
   $('plan-text').textContent = p.late ? 'Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.'
     : p.ending ? `Your subscription ends on ${date}. You will not be charged again.`
@@ -118,8 +124,8 @@ function plan() {
   });
   const card = b('Card and invoices', () => away('/pay/card'), p.late);
   $('plan-buttons').replaceChildren(...p.late ? [card, stop] : p.ending ? [b('Keep my subscription', async () => { me.pay = await call('/pay/stop', { stop: false }) }, true), card]
-    : p.until ? [stop, card] : Object.entries(PLANS).map(([key, { months, cents }]) =>
-      b(`€${cents / 100} ${months === 1 ? 'every month' : `every ${months} months`}`, () => away('/pay', { plan: key }), true)));
+    : p.until ? [stop, card] : Object.entries(PLANS).map(([key, p]) =>
+      b(price(p), () => away('/pay', { plan: key }), true)));
 }
 async function away(path, body) {
   if (!await leave()) return;
