@@ -8,7 +8,7 @@ A page where players log in, add their Age of Origins cities and choose what the
 
 ## What is stored
 
-User name, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
+User name, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With Telegram connected also the number of that chat, and per bot key when the bot was last heard from. With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
 
 ## Putting it online
 
@@ -40,6 +40,12 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 - Bancontact pays the first time; Stripe collects the renewals by SEPA direct debit. Naming Bancontact needs the older Stripe version `NAMED`. If Stripe refuses, the payment page opens with what the Stripe account offers.
 - `tests/live_pay.py` pays with test money on the live page: start the workflow "Try a payment" by hand.
 - Stripe is asked when a player opens the page and at most once an hour for the bot. A subscription that is ended in the Stripe dashboard is noticed then. There is no webhook.
+
+## Warnings on Telegram
+
+`service/telegram.js` sends one message when a bot reports a problem it cannot solve (`POST /bot/status`, every 5 minutes) or is not heard from for 20 minutes (the cron trigger). When it is solved, that message is changed, without a new one. Paused cities, cities without a subscription and a bot that was stopped on purpose give no warning. Players connect under their account.
+
+- **On:** make a bot with @BotFather on Telegram and store its token as the secret `TELEGRAM_TOKEN` of the Worker (type Secret). Never put it in this repository. Without it the page does not offer warnings. The webhook is set each time a player connects.
 
 ## Testing
 

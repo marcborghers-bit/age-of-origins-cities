@@ -17,6 +17,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 import fake_stripe
+import fake_telegram
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -183,6 +184,91 @@ def pay_test():
     assert city()["paid"] and city()["paused"] > time.time()
     s = list(fake.subs.values())[-1]
     assert s["status"] == "active" and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and s["status"] == "canceled"
+
+
+def chat(text, number=77, secret=None, kind="private"):
+    """Somebody sends the bot on Telegram a message."""
+    req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "text": text}}).encode(), {
+        "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret or fake_telegram.hook["secret_token"]})
+    try:
+        return urllib.request.urlopen(req).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def warning_test():
+    """Warnings on Telegram: one for each problem."""
+    fake, sent = fake_telegram, fake_telegram.messages
+    t = post("/register", {"name": "Warned", "pass": "a" * 64})[1]["token"]
+    sql("UPDATE account SET admin = 1 WHERE name_key = 'warned'")  # no subscription needed
+    farm = post("/city", {"name": "Farm", "nation": 1}, t)[1]
+    key = post("/key", token=t)[1]["key"]
+    status = lambda problem="", key=key, **more: post("/bot/status", {"problem": problem, **more}, key, origin="")
+    cron = lambda: urllib.request.urlopen(SERVICE + "/__scheduled?cron=*").read()
+    old = lambda minutes=21: sql(f"UPDATE bot SET seen = {int(time.time() * 1000) - minutes * 60000} WHERE seen > 0")
+    new = lambda: [m["text"] for m in sent[seen:]]
+    assert status(key="aoo_no")[0] == 401 and status()[0] == 200
+    seen = len(sent)
+    assert status("game")[0] == 200 and not new()  # nobody connected yet
+    # connecting
+    assert post("/telegram/test", token=t)[1] == {"error": "telegram"}
+    code = post("/telegram/start", token=t)[1]["url"].removeprefix("https://t.me/fake_bot?start=")
+    assert fake.hook["url"] == PAGE + "/bot/telegram" and chat("/start " + code, secret="wrong") == 403
+    chat("/start " + "0" * 32), chat("/start " + code, kind="group")
+    assert post("/telegram", token=t)[1] == {"on": False, "silent": True}
+    assert chat("/start " + code) == 200 and post("/telegram", token=t)[1]["on"] and "Warned" in sent[-1]["text"]
+    chat("/start " + code, 99)  # works once
+    assert "15 minutes" in sent[-1]["text"] and post("/telegram/test", token=t)[0] == 200 and sent[-1]["chat_id"] == "77"
+    # one message for a problem, that changes when it is solved
+    seen = len(sent)
+    status("game"), status("game"), status("emulator"), cron()
+    assert len(new()) == 1 and "does not react" in new()[0], new()
+    status(), status()
+    assert len(new()) == 1 and "This is over" in new()[0]
+    status("nonsense"), status("silent"), status(["game"])
+    assert len(new()) == 1
+    # Telegram is down: at the next report
+    seen = len(sent)
+    fake.down.set(), status("login"), fake.down.clear()
+    assert not new()
+    status("login")
+    assert len(new()) == 1 and "log in by hand" in new()[0]
+    status()
+    # not heard from
+    seen = len(sent)
+    cron(), old(15), cron()
+    assert not new()
+    old(), cron(), cron()
+    assert len(new()) == 1 and "20 minutes" in new()[0], new()
+    status()
+    assert "This is over" in new()[0]
+    old(), cron(), status("game")  # it comes back with another problem
+    assert len(new()) == 3
+    status()
+    # no warning: stopped on purpose, paused, switched off, long ago
+    seen = len(sent)
+    status(stopped=True), cron()
+    status(), old(), post("/city/pause", {"id": farm["id"], "minutes": None}, t), cron()
+    post("/city/pause", {"id": farm["id"], "minutes": 60}, t), cron()
+    post("/city/pause", {"id": farm["id"], "minutes": 0}, t)
+    assert post("/telegram/silent", {"silent": False}, t)[1] == {"on": True, "silent": False}
+    cron(), post("/telegram/silent", {"silent": True}, t), old(3000), cron()
+    assert not new(), new()
+    old(), cron()
+    assert len(new()) == 1
+    # no subscription: the bot does nothing, so silence is no problem
+    status(), sql("UPDATE account SET admin = 0 WHERE name_key = 'warned'"), old(), cron()
+    assert len(new()) == 1
+    # stopping: on the page, on Telegram, by blocking the bot
+    def connect():
+        chat("/start " + post("/telegram/start", token=t)[1]["url"].split("=")[1])
+        assert post("/telegram", token=t)[1]["on"]
+    assert not post("/telegram/stop", token=t)[1]["on"] and not post("/telegram", token=t)[1]["on"]
+    connect(), chat("/stop")
+    assert not post("/telegram", token=t)[1]["on"]
+    connect(), status(), fake.blocked.set(), status("game"), fake.blocked.clear()
+    assert not post("/telegram", token=t)[1]["on"]
+    assert post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and status()[0] == 401
 
 
 def tries_test():
@@ -357,6 +443,26 @@ def page_test(p):
     page.click("#unlink")
     page.click("#ask-yes")
     expect(page.locator("#computers")).to_be_hidden()
+    # warnings on Telegram
+    page.click("#telegram-start")
+    link = page.locator("#telegram-open")
+    expect(link).to_be_visible()
+    shot("11-telegram")
+    chat("/start " + link.get_attribute("href").split("=")[1])
+    expect(page.locator("#telegram-text")).to_contain_text("is connected", timeout=10000)
+    expect(page.locator("#telegram-silent")).to_be_checked()
+    page.click("#telegram-test")
+    expect(page.locator("#telegram-say")).to_contain_text("Sent")
+    page.click("#telegram-silent-row")
+    expect(page.locator("#telegram-say")).to_have_text("Saved.")
+    if SHOTS:
+        page.locator("#telegram").scroll_into_view_if_needed()
+        page.screenshot(path=SHOTS / "12-telegram-on.png")
+    page.reload()
+    page.click("#account-open")
+    expect(page.locator("#telegram-silent")).not_to_be_checked()
+    page.click("#telegram-stop")
+    expect(page.locator("#telegram-start")).to_be_visible()
     page.click("#account-close")
     # phone, in the dark
     page.set_viewport_size({"width": 360, "height": 780})
@@ -402,9 +508,11 @@ if SHOTS:
     SHOTS.mkdir(parents=True, exist_ok=True)
 subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 fake_stripe.start()
+fake_telegram.start()
 log = open(Path(STATE) / "service.log", "w+")
 dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE, "--var", "STRIPE_KEY:sk_test_fake",
-                        "--var", f"STRIPE_API:http://localhost:{fake_stripe.PORT}"], cwd=ROOT / "service",
+                        "--var", f"STRIPE_API:http://localhost:{fake_stripe.PORT}",
+                        "--var", f"TELEGRAM_TOKEN:{fake_telegram.TOKEN}", "--var", f"TELEGRAM_API:http://localhost:{fake_telegram.PORT}", "--test-scheduled"], cwd=ROOT / "service",
                        stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 try:
     for _ in range(60):
@@ -418,6 +526,8 @@ try:
     service_test()
     address = "10.0.0.3"
     link_test()
+    address = "10.0.0.4"
+    warning_test()
     address = "10.0.0.2"
     pay_test()
     tries_test()

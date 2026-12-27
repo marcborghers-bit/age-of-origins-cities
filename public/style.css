@@ -16,8 +16,9 @@ label{display:block;font-size:14px;margin:12px 0 4px}
 input,select{font:inherit;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--field);border-radius:7px;background:var(--card);color:inherit}
 input[type=number]{text-align:right}
 button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:1px solid var(--field);border-radius:7px;background:var(--card);color:inherit;cursor:pointer}
+a.main{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:7px;font-weight:600;text-decoration:none;background:var(--go);color:#fff}
 button.main{background:var(--go);border-color:var(--go);color:#fff}
-@media(prefers-color-scheme:dark){button.main{color:#170703}}
+@media(prefers-color-scheme:dark){button.main,a.main{color:#170703}}
 button.danger{color:var(--bad);border-color:var(--bad)}
 button.plain{background:none;color:#fff;border-color:#8d9686;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.link{background:none;border:0;padding:8px 0;margin-right:20px;color:inherit;text-decoration:underline;font-weight:400}

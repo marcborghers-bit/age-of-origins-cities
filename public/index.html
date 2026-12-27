@@ -76,6 +76,13 @@
   <p id="key-text"></p>
   <button id="key-new"></button>
   <div id="computers"><p id="computers-text"></p><button id="unlink">Disconnect all computers</button></div>
+  <div id="telegram">
+    <h3>Warnings on your phone</h3>
+    <p id="telegram-text"></p>
+    <label class="switch" id="telegram-silent-row"><input type="checkbox" role="switch" id="telegram-silent"><span>Also when nothing is heard from the bot<small>After 20 minutes, for example when the computer is off. Not when you stop the bot with its Stop button.</small></span></label>
+    <div class="adds"><button id="telegram-start">Connect Telegram</button><a id="telegram-open" class="main" target="_blank" rel="noopener noreferrer" hidden>Open Telegram</a><button id="telegram-test">Send a test message</button><button id="telegram-stop">Disconnect Telegram</button></div>
+    <p id="telegram-say" role="status"></p>
+  </div>
   <h3>Change password</h3>
   <form id="password-form">
     <label for="old">Current password</label><input id="old" type="password" autocomplete="current-password" maxlength="200" required>
@@ -113,7 +120,7 @@
 
 <footer>
   <p>Made by a player, not by Camel Games. Bots are against the game's terms of service, and an account that uses one can be banned.</p>
-  <p>Stored: your user name, your cities and their settings. No game login. Payments go through Stripe, which gets your e-mail address and card; here we only keep your customer number and until when you paid. You can delete everything under your account.</p>
+  <p>Stored: your user name, your cities and their settings. No game login. If you connect Telegram: the number of your chat there. Payments go through Stripe, which gets your e-mail address and card; here we only keep your customer number and until when you paid. You can delete everything under your account.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

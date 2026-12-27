@@ -20,4 +20,5 @@ send /link "{\"code\":\"$CODE\",\"allow\":true}" > /dev/null
 LINKED=$(bot /bot/link/claim "{\"secret\":\"$SECRET\"}" | jq -er .key)
 bot /bot/cities '{}' "$LINKED" | jq -e '(.cities | length) == 1' > /dev/null
 bot /bot/version '{}' "$LINKED" | jq -e 'type == "object"' > /dev/null
+bot /bot/status '{"problem":""}' "$LINKED" | jq -e 'type == "object"' > /dev/null
 echo "The service works."

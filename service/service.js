@@ -1,13 +1,12 @@
 // Accounts and city settings of the Age of Origin city planner (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
 import { LOGINS, clean, problems } from '../public/schema.js';
+import { random, same, sha } from './crypto.js';
 import { Fail, PAY, paid, pays, refresh, state, stopAll } from './pay.js';
+import { TELEGRAM, hook, silence, status, state as warnings } from './telegram.js';
 
 const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100, MAX_PAUSE = 43200, MAX_COMPUTERS = 10; // days a login lasts, cities per account, new accounts per day, minutes, linked computers per account
 const now = () => new Date().toISOString();
-const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
-const sha = async t => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
 
 function text(x, pattern, code) {
   const t = String(x ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
@@ -21,7 +20,6 @@ const loginName = x => text(x, /^[^\p{C}"\\<>@]{0,30}$/u, 'login_name'); // no e
 const linkCode = x => text(x, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/, 'link');
 const password = x => text(x, /^[0-9a-f]{64}$/, 'password');
 const lock = (salt, pass) => sha(salt + ':' + pass);
-const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 };
 
 async function login(env, account) {
   const token = random(32), t = Date.now();
@@ -62,10 +60,11 @@ const OPEN = {
 // with a login; me = the account
 const PATHS = {
   ...PAY,
+  ...TELEGRAM,
   async '/me'(env, b, me) {
     const { results } = await env.DB.prepare('SELECT * FROM city WHERE account = ? ORDER BY name_key, nation').bind(me.id).all();
     const { n } = await env.DB.prepare('SELECT count(*) AS n FROM computer WHERE account = ?').bind(me.id).first();
-    return { name: me.name, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), pay: await state(env, me, b.paid === true) };
+    return { name: me.name, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), pay: await state(env, me, b.paid === true), telegram: warnings(env, me) };
   },
   async '/logout'(env, b, me) {
     await env.DB.prepare('DELETE FROM session WHERE hash = ?').bind(me.session).run();
@@ -104,7 +103,8 @@ const PATHS = {
   // a new key for the bot; the old one stops working
   async '/key'(env, b, me) {
     const key = 'aoo_' + random(24);
-    await env.DB.prepare('UPDATE account SET bot_key = ? WHERE id = ?').bind(await sha(key), me.id).run();
+    await env.DB.batch([env.DB.prepare('DELETE FROM bot WHERE hash = ?').bind(me.bot_key ?? ''),
+      env.DB.prepare('UPDATE account SET bot_key = ? WHERE id = ?').bind(await sha(key), me.id)]);
     return { key };
   },
   // the code that a bot shows: allow: true or false; without it, only look whether the code is still good
@@ -118,7 +118,7 @@ const PATHS = {
   },
   // all linked computers; the key made by hand stays
   async '/unlink'(env, b, me) {
-    await env.DB.batch(['DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?'].map(q => env.DB.prepare(q).bind(me.id)));
+    await env.DB.batch(['DELETE FROM bot WHERE account = ?1 AND hash IN (SELECT hash FROM computer WHERE account = ?1)', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?'].map(q => env.DB.prepare(q).bind(me.id)));
     return {};
   },
   async '/password'(env, b, me) {
@@ -130,7 +130,7 @@ const PATHS = {
   async '/account/delete'(env, b, me) {
     const a = await find(env, me.name, password(b.pass));
     if (a.customer) await stopAll(env, a.customer);
-    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
+    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM bot WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
     return {};
   },
 };
@@ -158,6 +158,7 @@ const BOT = {
       env.DB.prepare(`DELETE FROM computer WHERE account = ?1 AND hash NOT IN (SELECT hash FROM computer WHERE account = ?1 ORDER BY made DESC LIMIT ${MAX_COMPUTERS})`).bind(got.account)]);
     return { status: 'ok', key };
   },
+  async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
 };
 
 // whose key this is; admin only for the key that an admin made by hand, never for a linked computer
@@ -204,10 +205,12 @@ async function download(env, key) {
 }
 
 export default {
+  async scheduled(event, env) { await silence(env) },
   async fetch(req, env) {
     // public/ is served by Cloudflare itself; only the other paths come here
     const { pathname, origin } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
     const isBot = pathname.startsWith('/bot/'), head = { 'Cache-Control': 'no-store' };
+    if (pathname === '/bot/telegram' && req.method === 'POST') return hook(env, req);
     if (!isBot && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
     try {
       const open = Object.hasOwn(OPEN, pathname) && OPEN[pathname], link = Object.hasOwn(BOT, pathname) && BOT[pathname], path = Object.hasOwn(PATHS, pathname) && PATHS[pathname];
@@ -225,9 +228,9 @@ export default {
       if (open || b.old || b.pass || b.code) { // every try at a password or a code: few per address and per name
         for (const key of ['ip:' + ip, 'name:' + String(b.name ?? (token || ip)).toLowerCase().slice(0, 80)]) if (!(await env.TRIES.limit({ key })).success) throw new Fail(429, 'busy');
       }
-      if (open || link) return Response.json(await (open || link)(env, b), { headers: head });
+      if (open || link) return Response.json(await (open || link)(env, b, token), { headers: head });
       const session = await sha(token);
-      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
+      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, a.telegram, a.silent, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
       if (!me) throw new Fail(401, 'session');
       return Response.json(await path(env, b, me, origin), { headers: head });
     } catch (e) {

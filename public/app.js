@@ -8,6 +8,7 @@ const TEXT = {
   city_name: 'Fill in the name of the city as it is in the game.', nation: 'Fill in the nation number, for example 123.', twin: 'You already have a city with this name in this nation.',
   pay: 'The payment service does not answer. Try again in a minute.', paid: 'You already have a subscription. Reload the page.',
   login_name: 'Use a nickname for your login, without @ or quotes. Never a password or an e-mail address.',
+  telegram: 'Telegram does not answer. Try again in a minute.',
   link: 'This code was used already or is too old. Start again in the bot.',
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
@@ -356,7 +357,7 @@ function keyText() {
   $('computers').hidden = !me.computers;
   $('computers-text').textContent = me.computers === 1 ? '1 computer is connected with a code.' : `${me.computers} computers are connected with a code.`;
 }
-$('account-open').onclick = () => { keyText(); $('account-say').textContent = ''; $('account').showModal() };
+$('account-open').onclick = () => { keyText(); telegram(); $('account-say').textContent = ''; $('account').showModal() };
 $('account-close').onclick = () => $('account').close();
 $('key-new').onclick = async () => {
   try {
@@ -371,6 +372,43 @@ $('unlink').onclick = async () => {
   try { await call('/unlink'); me.computers = 0; keyText(); $('account-say').textContent = 'Disconnected.' }
   catch (err) { $('account-say').textContent = message(err) }
 };
+/* warnings on Telegram: the link opens it, and the page looks whether Start was pressed there */
+function telegram(text = '') {
+  const t = me.telegram;
+  $('telegram').hidden = !t; $('telegram-say').textContent = text;
+  if (!t) return;
+  $('telegram-text').textContent = t.on ? 'Telegram is connected. You get one message when the bot has a problem that it cannot solve, such as a game that does not react any more. Paused cities give no warning.'
+    : 'Get a message on Telegram when the bot has a problem that it cannot solve, such as a game that does not react any more. Do this on a device where you use Telegram.';
+  $('telegram-start').hidden = t.on; $('telegram-open').hidden = true;
+  $('telegram-silent-row').hidden = $('telegram-test').hidden = $('telegram-stop').hidden = !t.on;
+  $('telegram-silent').checked = t.silent;
+}
+async function telegramDo(button, run) {
+  button.disabled = true;
+  try { const text = await run(); if (me) telegram(text) } catch (err) { if (me) telegram(message(err)) }
+  button.disabled = false;
+}
+let looking;
+$('telegram-start').onclick = async () => {
+  const start = $('telegram-start');
+  start.disabled = true; $('telegram-say').textContent = '';
+  try {
+    $('telegram-open').href = (await call('/telegram/start')).url;
+    start.hidden = true; $('telegram-open').hidden = false;
+    $('telegram-say').textContent = 'Open Telegram and press Start there. Then come back here.';
+    clearInterval(looking);
+    const until = Date.now() + 9e5;
+    looking = setInterval(async () => {
+      if (!me || !$('account').open || Date.now() > until) return clearInterval(looking);
+      const t = await call('/telegram').catch(() => null);
+      if (t?.on && me) { clearInterval(looking); me.telegram = t; telegram('Connected.') }
+    }, 4000);
+  } catch (err) { if (me) telegram(message(err)) }
+  start.disabled = false;
+};
+$('telegram-test').onclick = () => telegramDo($('telegram-test'), async () => { await call('/telegram/test'); return 'Sent. Look on Telegram.' });
+$('telegram-stop').onclick = () => telegramDo($('telegram-stop'), async () => { me.telegram = await call('/telegram/stop'); return 'Disconnected.' });
+$('telegram-silent').onchange = () => telegramDo($('telegram-silent'), async () => { me.telegram = await call('/telegram/silent', { silent: $('telegram-silent').checked }); return 'Saved.' });
 const wrongPass = err => err.message === 'login' ? 'That is not your current password.' : message(err);
 $('password-form').onsubmit = async e => {
   e.preventDefault(); $('account-say').textContent = 'Changing…';
