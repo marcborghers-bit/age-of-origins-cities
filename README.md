@@ -12,7 +12,7 @@ User name, cities (name, nation number, the kind and a nickname of the login in 
 
 ## Putting it online
 
-Each change on `main` goes to Cloudflare after the test passes (`.github/workflows/online.yml`), if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit and D1 Edit). Without them nothing changes online.
+Each change on `main` goes to Cloudflare after the test passes (`.github/workflows/online.yml`), if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit, Workers KV Storage Edit and D1 Edit). Without them nothing changes online.
 
 The page was on GitHub Pages first. While this repository is public, `moved/` sends the old links on.
 
@@ -24,6 +24,12 @@ A bot key gives the cities of its own account. The key of an admin gives those o
 
     UPDATE account SET admin = 1 WHERE name_key = 'user name in lower case';
 
+## Connecting a bot
+
+The bot shows a code and opens the page at `/#link=ABCD-1234`; its user allows it there and the bot picks up a key of its own (`POST /bot/link`, `POST /bot/link/claim`). Such a key gives the cities of that account only, also for an admin. A key made by hand still works. Each account keeps its 10 newest computers.
+
+Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts with a subscription: write the zip as `file:<version>` first, then `release` = `{"version", "sha256", "size", "runtime"}`. Without `release` there is no update.
+
 ## Payments
 
 `service/pay.js` sells subscriptions through Stripe: €10 every month or €50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
@@ -31,6 +37,8 @@ A bot key gives the cities of its own account. The key of an admin gives those o
 - **On:** store a Stripe test key as the secret `STRIPE_KEY` of the Worker (Cloudflare dashboard: aoo-cities > Settings > Variables and Secrets, type Secret). Never put a key in this repository. Without the key nobody has to pay.
 - **Only test mode:** `pays` refuses live keys. Before going live, change that, replace the test text on the page (`plan-test`), and empty the test data: `UPDATE account SET customer = NULL, sub = '{}', checked = 0;`
 - The price, the product and the settings of Stripe's card page are made by themselves the first time.
+- Bancontact pays the first time; Stripe collects the renewals by SEPA direct debit. Naming Bancontact needs the older Stripe version `NAMED`. If Stripe refuses, the payment page opens with what the Stripe account offers.
+- `tests/live_pay.py` pays with test money on the live page: start the workflow "Try a payment" by hand.
 - Stripe is asked when a player opens the page and at most once an hour for the bot. A subscription that is ended in the Stripe dashboard is noticed then. There is no webhook.
 
 ## Testing
