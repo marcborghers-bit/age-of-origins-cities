@@ -3,20 +3,20 @@
 import { PLANS } from '../public/schema.js';
 
 const HOUR = 36e5, GRACE = 86400; // a renewal gets a day (in seconds) to go through before the bot stops
-const VERSION = '2026-12-16.endive';
+const VERSION = '2026-12-16.endive', NAMED = '2026-08-26.dahlia'; // NAMED: the last one in which a payment page can name Bancontact for a subscription
 
 export class Fail extends Error { constructor(status, code) { super(code); this.status = status } }
 
 // Test keys only, on purpose: a live key does nothing, so no real money can be taken by accident.
 export const pays = env => /^(sk|rk)_test_/.test(env.STRIPE_KEY ?? '');
 
-async function stripe(env, method, path, params = {}) {
+async function stripe(env, method, path, params = {}, version = VERSION) {
   const form = new URLSearchParams(params), get = method === 'GET';
   let r, body;
   try {
     r = await fetch(`${env.STRIPE_API ?? 'https://api.stripe.com'}/v1${path}${get ? '?' + form : ''}`, {
       method, body: get ? undefined : form, signal: AbortSignal.timeout(10000),
-      headers: { Authorization: 'Bearer ' + env.STRIPE_KEY, 'Stripe-Version': VERSION } });
+      headers: { Authorization: 'Bearer ' + env.STRIPE_KEY, 'Stripe-Version': version } });
     body = await r.json();
   } catch (e) { console.error('Stripe', path, e); throw new Fail(502, 'pay') }
   if (!r.ok) { console.error('Stripe', path, r.status, body.error?.code, body.error?.message); throw Object.assign(new Fail(502, 'pay'), { refused: r.status === 400 }) }
@@ -78,7 +78,7 @@ export const PAY = {
     const session = { mode: 'subscription', customer: me.customer, 'line_items[0][price]': await price(env, b.plan),
       'line_items[0][quantity]': 1, success_url: origin + '/?paid', cancel_url: origin + '/', expires_at: Math.floor(Date.now() / 1000) + 3600 };
     // Bancontact pays the first time, Stripe then collects by SEPA direct debit. If the Stripe account cannot do that: whatever it can.
-    const s = await stripe(env, 'POST', '/checkout/sessions', { ...session, 'payment_method_types[0]': 'card', 'payment_method_types[1]': 'bancontact' })
+    const s = await stripe(env, 'POST', '/checkout/sessions', { ...session, 'payment_method_types[0]': 'card', 'payment_method_types[1]': 'bancontact' }, NAMED)
       .catch(e => { if (e.refused) return stripe(env, 'POST', '/checkout/sessions', session); throw e });
     return { url: s.url };
   },
