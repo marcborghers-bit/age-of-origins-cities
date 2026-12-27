@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1><img src="icon.svg" alt="" width="32" height="32">City Watch</h1>
-  <button id="account-open" class="plain" hidden></button>
+  <div><select id="lang" aria-label="Language"></select><button id="account-open" class="plain" hidden></button></div>
 </header>
 <main>
   <p id="wait">Loading…</p>
@@ -121,7 +121,7 @@
 
 <footer>
   <p>Made by a player, not by Camel Games. Bots are against the game's terms of service, and an account that uses one can be banned.</p>
-  <p>Stored: your user name, your cities and their settings. No game login. If you connect Telegram: the number of your chat there. Payments go through Stripe, which gets your e-mail address and card; here we only keep your customer number and until when you paid. You can delete everything under your account.</p>
+  <p>Stored: your user name, your language, your cities and their settings. No game login. If you connect Telegram: the number of your chat there. Payments go through Stripe, which gets your e-mail address and card; here we only keep your customer number and until when you paid. You can delete everything under your account.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

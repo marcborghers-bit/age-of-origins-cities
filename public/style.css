@@ -4,6 +4,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 header{background:var(--steel);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(16px,calc((100vw - 1040px)/2))}
+header div{display:flex;gap:10px;min-width:0}.bar button{flex:none}#lang{flex:none;width:auto;background:var(--steel);color:#fff;border-color:#8d9686}
 h1{font-size:22px;line-height:1.1;margin:0;display:flex;gap:10px;align-items:center}
 h2{font-size:22px;line-height:1.2;margin:0 0 8px}
 h3{font-size:16px;margin:24px 0 6px;padding-top:16px;border-top:1px solid var(--line)}
@@ -64,7 +65,7 @@ ol{list-style:none;margin:0;padding:0;max-width:420px}ol li{display:flex;align-i
 .building{display:grid;grid-template-columns:minmax(120px,1fr) 1fr 1fr 1fr 44px;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
 .building select{padding-inline:6px}
 .building label:not(.check){margin:0 0 2px;font-size:13px}.building input[type=number],.building select{width:100%}
-@media(max-width:480px){#pause-time{padding-left:0}}
+@media(max-width:480px){#pause-time{padding-left:0}h1 img{display:none}header button.plain{padding:8px}#lang{padding-left:6px;padding-right:2px}}
 .adds{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}
 .bar{position:sticky;bottom:0;background:var(--steel);color:#fff;border-radius:10px 10px 0 0;padding:10px 14px;display:flex;gap:14px;align-items:center;justify-content:space-between}
 .bar p{margin:0}

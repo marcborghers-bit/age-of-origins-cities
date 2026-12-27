@@ -54,6 +54,10 @@ def service_test():
     code, farm = post("/city", {"name": "Farm", "nation": 1, "config": {"tasks": ["gather", "rm -rf"], "monsters": {"armies": 99}, "evil": 1}}, t)
     assert code == 200 and farm["config"]["tasks"] == ["gather"] and farm["config"]["monsters"]["armies"] == 5 and "evil" not in farm["config"]
     assert post("/city", {"name": "farm", "nation": 1}, t)[1] == {"error": "twin"}
+    # the language
+    assert post("/me", token=t)[1]["lang"] == "" and post("/lang", {"lang": "xx"}, t)[1] == post("/lang", {"lang": "toString"}, t)[1] == {"error": "lang"}
+    assert post("/lang", {"lang": "it"}, t)[0] == 200 and post("/me", token=t)[1]["lang"] == "it"
+    assert post("/bot/cities", token=post("/key", token=t)[1]["key"], origin="")[1]["lang"] == "it"
     # the login in the game: a kind and a nickname
     login = lambda kind, name: post("/city", {"id": farm["id"], "name": "Farm", "nation": 1, "login": {"kind": kind, "name": name}}, t)[1]
     assert farm["login"] == {"kind": "", "name": ""} and login("google", " Second ")["login"] == {"kind": "google", "name": "Second"}
@@ -186,9 +190,9 @@ def pay_test():
     assert s["status"] == "active" and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and s["status"] == "canceled"
 
 
-def chat(text, number=77, secret=None, kind="private"):
+def chat(text, number=77, secret=None, kind="private", lang=None):
     """Somebody sends the bot on Telegram a message."""
-    req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "text": text}}).encode(), {
+    req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "from": {"language_code": lang}, "text": text}}).encode(), {
         "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret or fake_telegram.hook["secret_token"]})
     try:
         return urllib.request.urlopen(req).status
@@ -220,6 +224,16 @@ def warning_test():
     assert chat("/start " + code) == 200 and post("/telegram", token=t)[1]["on"] and "Warned" in sent[-1]["text"]
     chat("/start " + code, 99)  # works once
     assert "15 minutes" in sent[-1]["text"] and post("/telegram/test", token=t)[0] == 200 and sent[-1]["chat_id"] == "77"
+    # in the language of the account; without an account in that of Telegram
+    seen = len(sent)
+    post("/lang", {"lang": "de"}, t), status("login"), post("/telegram/test", token=t)
+    assert "abgemeldet" in new()[0] and "Das ist ein Test" in new()[1], new()
+    status()
+    assert "Das ist vorbei" in new()[0] and "abgemeldet" in new()[0]
+    for lang, word in (("nl-BE", "waarschuwingen"), ("pt", "warnings"), (None, "warnings")):
+        chat("hello", 98, lang=lang)
+        assert word in sent[-1]["text"], sent[-1]
+    post("/lang", {"lang": "en"}, t)
     # one message for a problem, that changes when it is solved
     seen = len(sent)
     status("game"), status("game"), status("emulator"), cron()
@@ -486,8 +500,33 @@ def page_test(p):
     shot("11-free")
     sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
     page.reload()
-    # phone, in the dark
+    # phone, in every language
     page.set_viewport_size({"width": 360, "height": 780})
+    for lang, save in (("de", "Speichern"), ("fr", "Enregistrer"), ("nl", "Opslaan"), ("it", "Salva"), ("es", "Guardar"), ("en", "Save")):
+        page.select_option("#lang", lang)
+        expect(page.locator("#save")).to_have_text(save)
+        page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+        shot(f"lang-{lang}")
+        page.click("#account-open")
+        assert page.evaluate("(a => a.scrollWidth <= a.clientWidth)(document.getElementById('account'))"), f"account is too wide in {lang}"
+        if SHOTS:
+            page.screenshot(path=SHOTS / f"lang-{lang}-account.png")
+        page.click("#account-close")
+    # the account keeps the language, a new visitor gets that of the browser
+    page.select_option("#lang", "nl")
+    expect(page.locator("#save")).to_have_text("Opslaan")
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.removeItem('aoo-lang')")
+    page.reload()
+    expect(page.locator("#save")).to_have_text("Opslaan")
+    page.select_option("#lang", "en")
+    page.wait_for_load_state("networkidle")
+    for wish, title in (("fr-BE", "Se connecter"), ("pt-PT", "Log in")):
+        other = browser.new_page(locale=wish)
+        other.goto(PAGE)
+        expect(other.locator("#enter-go")).to_have_text(title)
+        other.close()
+    # in the dark
     page.emulate_media(color_scheme="dark")
     section("Troops").locator("summary").click()
     shot("4-phone")
@@ -529,6 +568,7 @@ STATE = tempfile.mkdtemp()
 if SHOTS:
     SHOTS.mkdir(parents=True, exist_ok=True)
 subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+subprocess.run(["node", ROOT / "tests" / "words.mjs"], check=True)
 fake_stripe.start()
 fake_telegram.start()
 log = open(Path(STATE) / "service.log", "w+")

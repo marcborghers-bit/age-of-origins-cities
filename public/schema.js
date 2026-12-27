@@ -10,6 +10,7 @@ const RES = [['food', 'Food'], ['oil', 'Oil'], ['steel', 'Steel'], ['mineral', '
 const ROMAN = ['All levels', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 export const KINDS = ['Camp', 'Factory', 'Workshop'];
 
+// The texts are in English here; words.js has the other languages.
 const task = (key, label, help) => ({ type: 'task', key, label, help });
 const bool = (path, def, label, help) => ({ type: 'bool', path, def, label, help });
 const int = (path, def, min, max, label, after = '') => ({ type: 'int', path, def, min, max, label, after });
@@ -52,7 +53,7 @@ export const SECTIONS = [
     bool('recruit.speedups', false, 'Finish trainings with speedups', 'Only speedups you already have. Uses resources faster.'),
     ...[['r', 'Recruitment', [300, 20, 5, 2]], ['g', 'General', [30, 0, 0, 0]]].flatMap(([k, name, def]) =>
       [[5, '5 min'], [60, '1 hour'], [120, '2 hours'], [480, '8 hours']].map(([m, t], i) =>
-        int(`recruit.${k}${m}`, def[i], 0, 999, `${name} speedup, ${t}`, 'per day at most'))),
+        int(`recruit.${k}${m}`, def[i], 0, 999, ['{0} speedup, {1}', name, t], 'per day at most'))),
     int('recruit.speedup_waste', 30, 0, 480, 'Waste at most', 'minutes per training'),
     task('heal', 'Heal wounded troops', 'Costs resources.')] },
   { title: 'City resources', items: [

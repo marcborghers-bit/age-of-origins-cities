@@ -55,10 +55,10 @@ export async function refresh(env, accounts) {
 }
 
 async function price(env, plan) {
-  const { cents, months } = PLANS[plan], lookup_key = `aoo_${months}m_${cents}_eur_citywatch`; // a price keeps its product and so its name
+  const { cents, months } = PLANS[plan], lookup_key = `aoo_${months}m_${cents}_eur_cw`; // a price keeps its product and so its name
   const { data } = await stripe(env, 'GET', '/prices', { 'lookup_keys[]': lookup_key, active: true, limit: 1 });
   return (data[0] ?? await stripe(env, 'POST', '/prices', { lookup_key, currency: 'eur', unit_amount: cents, 'recurring[interval]': 'month',
-    'recurring[interval_count]': months, 'product_data[name]': `City Watch, ${months === 1 ? 'monthly' : `every ${months} months`}` })).id;
+    'recurring[interval_count]': months, 'product_data[name]': 'City Watch' })).id;
 }
 async function closeOpen(env, customer) { // a payment page left open in another tab must not pay twice
   const { data } = await stripe(env, 'GET', '/checkout/sessions', { customer, status: 'open', limit: 100 });
@@ -76,7 +76,7 @@ export const PAY = {
     }
     if ((await sync(env, me)).length) throw new Fail(409, 'paid');
     await closeOpen(env, me.customer);
-    const session = { mode: 'subscription', customer: me.customer, 'line_items[0][price]': await price(env, b.plan),
+    const session = { mode: 'subscription', locale: me.lang || 'auto', customer: me.customer, 'line_items[0][price]': await price(env, b.plan),
       'line_items[0][quantity]': 1, success_url: origin + '/?paid', cancel_url: origin + '/', expires_at: Math.floor(Date.now() / 1000) + 3600 };
     // Bancontact pays the first time, Stripe then collects by SEPA direct debit. If the Stripe account cannot do that: whatever it can.
     const s = await stripe(env, 'POST', '/checkout/sessions', { ...session, 'payment_method_types[0]': 'card', 'payment_method_types[1]': 'bancontact' }, NAMED)
@@ -98,7 +98,7 @@ export const PAY = {
     const { data } = await stripe(env, 'GET', '/billing_portal/configurations', { active: true, limit: 1 });
     const configuration = (data[0] ?? await stripe(env, 'POST', '/billing_portal/configurations', {
       'features[invoice_history][enabled]': true, 'features[payment_method_update][enabled]': true })).id;
-    return { url: (await stripe(env, 'POST', '/billing_portal/sessions', { customer: me.customer, configuration, return_url: origin + '/' })).url };
+    return { url: (await stripe(env, 'POST', '/billing_portal/sessions', { customer: me.customer, configuration, locale: me.lang || 'auto', return_url: origin + '/' })).url };
   },
 };
 // before an account goes: never keep charging somebody who is not here any more

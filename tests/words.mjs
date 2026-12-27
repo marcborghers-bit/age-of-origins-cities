@@ -1,0 +1,33 @@
+// Is every text of the page in public/words.js, in all languages, with the same {0}? Usage: node tests/words.mjs
+import { readFileSync } from 'node:fs';
+import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
+import { WORDS } from '../public/words.js';
+
+const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), need = new Set();
+const add = x => Array.isArray(x) ? x.forEach(add) : x && /\p{L}/u.test(x) && need.add(x);
+for (const s of SECTIONS) {
+  add([s.title, s.note]);
+  for (const f of s.items) add([f.label, f.help, f.after, f.options?.map(o => o[1])]);
+}
+add(LOGINS.map(l => l[1]));
+const none = clean({ tasks: ['gather', 'ruins_explore', 'recruit', 'collect', 'market_sell'], gather: { resources: [], min_level: 6, max_level: 1 }, collect: { resources: [] }, market_sell: { resources: [] },
+  ruins_explore: { zones: [] }, recruit: { buildings: [] }, monsters: { min_level: 9, max_level: 1, use_items: true, fuel20: 0, fuel50: 0 } });
+add(problems(none).map(p => p[1]));
+const html = read('index.html').replace(/<head>[^]*<title>/, '').replace(/<script[^]*/, '');
+for (const [, text] of html.matchAll(/>\s*([^<>]*?)\s*(?=<)/g)) add(text);
+for (const [, , text] of html.matchAll(/(placeholder|aria-label)="([^"]*)"/g)) add(text);
+const app = read('app.js');
+for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
+
+const same = new Set(['City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
+  'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',
+  'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']), marks = s => (s.match(/\{\d\}/g) ?? []).sort().join();
+let bad = 0;
+const say = (...x) => { bad++; console.log(...x) };
+for (const text of need) if (!Object.hasOwn(WORDS, text) && !same.has(text)) say('missing:', JSON.stringify(text));
+for (const [text, all] of Object.entries(WORDS)) {
+  if (!need.has(text)) say('not used:', JSON.stringify(text));
+  if (all.length !== 5 || all.some(x => !x || marks(x) !== marks(text))) say('not complete:', JSON.stringify(text));
+}
+if (bad) process.exit(1);
+console.log(need.size, 'texts in 6 languages');

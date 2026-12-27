@@ -2,6 +2,7 @@
 // Never stores game logins, e-mail addresses or readable passwords.
 import { LOGINS, clean, problems } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
+import { WORDS } from './words.js';
 import { Fail, PAY, paid, pays, refresh, state, stopAll } from './pay.js';
 import { TELEGRAM, hook, silence, status, state as warnings } from './telegram.js';
 
@@ -64,7 +65,12 @@ const PATHS = {
   async '/me'(env, b, me) {
     const { results } = await env.DB.prepare('SELECT * FROM city WHERE account = ? ORDER BY name_key, nation').bind(me.id).all();
     const { n } = await env.DB.prepare('SELECT count(*) AS n FROM computer WHERE account = ?').bind(me.id).first();
-    return { name: me.name, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), pay: await state(env, me, b.paid === true), telegram: warnings(env, me) };
+    return { name: me.name, lang: me.lang, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), pay: await state(env, me, b.paid === true), telegram: warnings(env, me) };
+  },
+  async '/lang'(env, b, me) {
+    if (!Object.hasOwn(WORDS, b.lang)) throw new Fail(400, 'lang');
+    await env.DB.prepare('UPDATE account SET lang = ? WHERE id = ?').bind(b.lang, me.id).run();
+    return {};
   },
   async '/logout'(env, b, me) {
     await env.DB.prepare('DELETE FROM session WHERE hash = ?').bind(me.session).run();
@@ -163,8 +169,8 @@ const BOT = {
 
 // whose key this is; admin only for the key that an admin made by hand, never for a linked computer
 async function keyOwner(env, key) {
-  const a = await env.DB.prepare(`SELECT id, name, admin FROM account WHERE bot_key = ?1
-    UNION ALL SELECT a.id, a.name, 0 FROM computer k JOIN account a ON a.id = k.account WHERE k.hash = ?1`).bind(await sha(key)).first();
+  const a = await env.DB.prepare(`SELECT id, name, admin, lang FROM account WHERE bot_key = ?1
+    UNION ALL SELECT a.id, a.name, 0, a.lang FROM computer k JOIN account a ON a.id = k.account WHERE k.hash = ?1`).bind(await sha(key)).first();
   if (!a) throw new Fail(401, 'key');
   return a;
 }
@@ -182,7 +188,7 @@ async function bot(env, key) {
     const on = new Set(accounts.filter(paid).map(x => x.id));
     ok = c => on.has(c.account);
   }
-  return { account: a.name, all: !!a.admin, cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
+  return { account: a.name, lang: a.lang, all: !!a.admin, cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
 }
 
 // Updates of the bot, in KV: `release` = {version, sha256, size, runtime}, `file:<version>` = the zip.
@@ -230,7 +236,7 @@ export default {
       }
       if (open || link) return Response.json(await (open || link)(env, b, token), { headers: head });
       const session = await sha(token);
-      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, a.telegram, a.silent, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
+      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, a.telegram, a.silent, a.lang, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
       if (!me) throw new Fail(401, 'session');
       return Response.json(await path(env, b, me, origin), { headers: head });
     } catch (e) {
