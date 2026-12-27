@@ -1,0 +1,16 @@
+# Tries a subscription on the live app with Stripe's test card. Only by hand, only with a Stripe test key.
+name: Try a payment
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  pay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python tests/live_pay.py
