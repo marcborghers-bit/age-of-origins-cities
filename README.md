@@ -1,4 +1,4 @@
-# City planner
+# City Watch
 
 A page where players log in, add their Age of Origins cities and choose what the bot does in each one. The bot reads those settings and its owner picks the cities it works on. The bot itself is not in this repository.
 

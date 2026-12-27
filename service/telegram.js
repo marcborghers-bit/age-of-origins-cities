@@ -104,11 +104,11 @@ export async function hook(env, req) {
   const m = (await req.json().catch(() => null))?.message, chat = m?.chat?.type === 'private' && String(m.chat.id), text = String(m?.text ?? '');
   if (chat) {
     const code = text.trim().toUpperCase().match(/^(?:\/START )?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
-    let answer = 'To get warnings here, open the City planner, go to your account and choose Connect Telegram. Then send me the code that you see there. It works for 15 minutes.';
+    let answer = 'To get warnings here, open City Watch, go to your account and choose Connect Telegram. Then send me the code that you see there. It works for 15 minutes.';
     if (code && !(await env.TRIES.limit({ key: 'telegram:' + chat })).success) answer = 'Too many tries. Wait a minute and try again.';
     else if (code) {
       const r = await env.DB.prepare('UPDATE account SET telegram = ?, telegram_code = NULL WHERE telegram_code = ? AND telegram_until > ? RETURNING name').bind(chat, await sha(`${code[1]}-${code[2]}`), Date.now()).first();
-      if (r) answer = `Connected to the City planner account ${r.name}. You get a message here when your bot has a problem that it cannot solve. Send /stop to end that.`;
+      if (r) answer = `Connected to the City Watch account ${r.name}. You get a message here when your bot has a problem that it cannot solve. Send /stop to end that.`;
     } else if (text === '/stop') { await forget(env, chat); answer = 'Stopped. You get no more warnings here.' }
     await say(env, chat, answer).catch(() => { });
   }

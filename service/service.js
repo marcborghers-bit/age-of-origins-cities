@@ -1,4 +1,4 @@
-// Accounts and city settings of the Age of Origin city planner (Cloudflare Worker with a D1 database).
+// Accounts and city settings of City Watch, for Age of Origins (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
 import { LOGINS, clean, problems } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
