@@ -2,8 +2,8 @@
 
 A page where players log in, add their Age of Origins cities and choose what the bot does in each one. The bot reads those settings and its owner picks the cities it works on. The bot itself is not in this repository.
 
-- **Page:** `public/`, plain HTML, CSS and JavaScript without a build step, on GitHub Pages.
-- **Service:** `service/`, a Cloudflare Worker with a D1 database in the EU.
+- **Page:** `public/`, plain HTML, CSS and JavaScript without a build step.
+- **Service:** `service/`, a Cloudflare Worker with a D1 database in the EU. It serves the page too: https://aoo-cities.getallenstraat.workers.dev/
 - **Settings:** `public/schema.js` lists every setting. The page draws its form from it and the service checks with it. The bot has its own list (`bot/online.py` in the bot's repository): change both.
 
 ## What is stored
@@ -12,9 +12,11 @@ User name, cities (name, nation number) and their settings. No e-mail address an
 
 ## Putting it online
 
-Each change on `main` goes to GitHub Pages after the test passes (`.github/workflows/online.yml`). The repository must be public and Settings > Pages > Source must be "GitHub Actions".
+Each change on `main` goes to Cloudflare after the test passes (`.github/workflows/online.yml`), if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit and D1 Edit). Without them nothing changes online.
 
-The service goes along if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit and D1 Edit). Without them the service stays as it is. A pause (`city.paused`) works at once and is not part of the settings. Change the database only with a new file in `service/migrations/`.
+The page was on GitHub Pages first. While this repository is public, `moved/` sends the old links on.
+
+A pause (`city.paused`) works at once and is not part of the settings. Change the database only with a new file in `service/migrations/`.
 
 ## Who sees all cities
 

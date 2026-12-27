@@ -4,8 +4,8 @@ compatibility_date = "2026-06-01"
 workers_dev = true
 preview_urls = false
 
-[vars]
-ORIGINS = "https://marcborghers-bit.github.io"
+[assets]
+directory = "../public"
 
 # .github/workflows/online.yml fills in the number of the database
 [[d1_databases]]

@@ -1,4 +1,4 @@
-# Tests the page and the service, then puts them online: public/ on GitHub Pages, service/ on Cloudflare.
+# Tests the page and the service, then puts them online on Cloudflare. GitHub Pages only sends old links there (moved/).
 name: Put online
 on:
   push:
@@ -38,10 +38,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Put the service online
+      - name: Put the page and the service online
         working-directory: service
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::No Cloudflare secrets: the service stays as it is."; exit 0; fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::No Cloudflare secrets: nothing is put online."; exit 0; fi
           w="npx --yes wrangler@4.177.0"
           id=$($w d1 list --json | jq -r '.[] | select(.name=="aoo-cities") | .uuid')
           test -n "$id"
@@ -51,9 +51,9 @@ jobs:
       # Does it work? If not, the page does not go online.
       - run: bash tests/live.sh
 
-  online:
+  old-address:
     needs: [test, service]
-    # Only from main, and only once the repository is public (needed for free Pages).
+    # Only from main, and only while the repository is public (needed for free Pages).
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     permissions:
@@ -70,6 +70,6 @@ jobs:
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: public
+          path: moved
       - id: deploy
         uses: actions/deploy-pages@v5

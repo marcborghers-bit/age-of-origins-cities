@@ -1,6 +1,5 @@
 import { SECTIONS, KINDS, TASKS, clean, problems } from './schema.js';
 
-const SERVICE = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8787' : 'https://aoo-cities.getallenstraat.workers.dev';
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
   offline: 'No connection. Check your internet and try again.', service: 'Something went wrong on our side. Try again in a minute.',
@@ -24,7 +23,7 @@ const message = e => TEXT[e.message] ?? TEXT.service;
 async function call(path, body = {}) {
   let r;
   try {
-    r = await fetch(SERVICE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: JSON.stringify(body) });
+    r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: JSON.stringify(body) });
   } catch { throw new Error('offline') }
   const data = await r.json().catch(() => ({ error: 'service' }));
   if (r.ok) return data;

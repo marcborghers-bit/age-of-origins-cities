@@ -2,8 +2,6 @@
 
 Usage: python3 tests/test_app.py [folder for screenshots]
 """
-import functools
-import http.server
 import json
 import os
 import shutil
@@ -11,7 +9,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -21,7 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-SERVICE, PAGE = "http://localhost:8787", "http://localhost:8000"
+SERVICE = PAGE = "http://localhost:8787"
 WRANGLER = ["npx", "--yes", "wrangler@4.177.0"]
 
 
@@ -34,11 +31,6 @@ def post(path, body=None, token="", origin=PAGE):
     except urllib.error.HTTPError as e:
         text = e.read()
         return e.code, json.loads(text) if text else {}
-
-
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
 
 
 def service_test():
@@ -234,11 +226,9 @@ def page_test(p):
 STATE = tempfile.mkdtemp()
 if SHOTS:
     SHOTS.mkdir(parents=True, exist_ok=True)
-web = http.server.ThreadingHTTPServer(("localhost", 8000), functools.partial(Quiet, directory=str(ROOT / "public")))
-threading.Thread(target=web.serve_forever, daemon=True).start()
 subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 log = open(Path(STATE) / "service.log", "w+")
-dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE, "--var", f"ORIGINS:{PAGE}"], cwd=ROOT / "service",
+dev = subprocess.Popen([*WRANGLER, "dev", "--port", "8787", "--persist-to", STATE], cwd=ROOT / "service",
                        stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 try:
     for _ in range(60):

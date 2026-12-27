@@ -127,15 +127,10 @@ async function bot(env, key) {
 
 export default {
   async fetch(req, env) {
-    const from = req.headers.get('Origin') ?? '', { pathname } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
-    if (req.method === 'GET' && pathname === '/') return new Response('The city planner service is running.');
+    // public/ is served by Cloudflare itself; only the other paths come here
+    const { pathname, origin } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
     const isBot = pathname === '/bot/cities', head = { 'Cache-Control': 'no-store' };
-    if (!isBot) {
-      if (!env.ORIGINS.split(' ').includes(from)) return new Response(null, { status: 403 });
-      Object.assign(head, { 'Access-Control-Allow-Origin': from, Vary: 'Origin' });
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' } });
-    }
+    if (!isBot && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
     try {
       const open = Object.hasOwn(OPEN, pathname) && OPEN[pathname], path = Object.hasOwn(PATHS, pathname) && PATHS[pathname];
       if (req.method !== 'POST' || !(isBot || open || path)) throw new Fail(404, 'path');
