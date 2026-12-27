@@ -35,6 +35,8 @@ def checkout(page, button):
     if euro:
         euro[0].locator('#currency-eur').evaluate('e => e.click()'); page.wait_for_timeout(3000)
     form = frame(page, '#payment-numberInput').inner_text('body').lower()
+    assert 'City Watch' in page.inner_text('body'), 'another name'
+    print('Seller is called City Watch:', 'city watch' in page.inner_text('[data-testid=business-name]').lower())
     print(button, '| amount:', page.inner_text('[data-testid=product-summary-total-amount]').split(), '| choice of currency:', bool(euro),
           '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'link', 'klarna') if w in form])
 
