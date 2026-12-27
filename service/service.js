@@ -2,7 +2,7 @@
 // Never stores game logins, e-mail addresses or readable passwords.
 import { clean, problems } from '../public/schema.js';
 
-const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100; // days a login lasts, cities per account, new accounts per day
+const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100, MAX_PAUSE = 43200; // days a login lasts, cities per account, new accounts per day, minutes
 const now = () => new Date().toISOString();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -33,7 +33,8 @@ async function find(env, name, pass) {
   if (!a || !same(a.hash, await lock(a.salt, pass))) throw new Fail(403, 'login');
   return a;
 }
-const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated });
+const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated,
+  paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused });
 
 // without a login
 const OPEN = {
@@ -76,12 +77,21 @@ const PATHS = {
     const twin = await env.DB.prepare('SELECT 1 FROM city WHERE account = ? AND name_key = ? AND nation = ? AND id <> ?').bind(me.id, name.toLowerCase(), nation, id).first();
     if (twin) throw new Fail(409, 'twin');
     const q = b.id
-      ? env.DB.prepare('UPDATE city SET name = ?3, name_key = ?4, nation = ?5, config = ?6, updated = ?7 WHERE id = ?1 AND account = ?2')
+      ? env.DB.prepare('UPDATE city SET name = ?3, name_key = ?4, nation = ?5, config = ?6, updated = ?7 WHERE id = ?1 AND account = ?2 RETURNING *')
       : env.DB.prepare(`INSERT INTO city (id, account, name, name_key, nation, config, updated) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-          WHERE (SELECT count(*) FROM city WHERE account = ?2) < ${MAX_CITIES}`);
-    const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(config), t).run();
-    if (!r.meta.changes) throw b.id ? new Fail(404, 'gone') : new Fail(409, 'full');
-    return { id, name, nation, config, updated: t };
+          WHERE (SELECT count(*) FROM city WHERE account = ?2) < ${MAX_CITIES} RETURNING *`);
+    const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(config), t).first();
+    if (!r) throw b.id ? new Fail(404, 'gone') : new Fail(409, 'full');
+    return show(r);
+  },
+  // pause the bot for a city, at once: minutes = a number, null = until it is switched on again, 0 = switch it on
+  async '/city/pause'(env, b, me) {
+    const m = b.minutes;
+    if (m !== null && !(Number.isInteger(m) && m >= 0 && m <= MAX_PAUSE)) throw new Fail(400, 'minutes');
+    const r = await env.DB.prepare('UPDATE city SET paused = ? WHERE id = ? AND account = ? RETURNING *')
+      .bind(m === null ? -1 : m && Math.floor(Date.now() / 1000) + m * 60, String(b.id), me.id).first();
+    if (!r) throw new Fail(404, 'gone');
+    return show(r);
   },
   async '/city/delete'(env, b, me) {
     await env.DB.prepare('DELETE FROM city WHERE id = ? AND account = ?').bind(String(b.id), me.id).run();

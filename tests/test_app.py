@@ -58,10 +58,20 @@ def service_test():
     code, farm = post("/city", {"name": "Farm", "nation": 1, "config": {"tasks": ["gather", "rm -rf"], "monsters": {"armies": 99}, "evil": 1}}, t)
     assert code == 200 and farm["config"]["tasks"] == ["gather"] and farm["config"]["monsters"]["armies"] == 5 and "evil" not in farm["config"]
     assert post("/city", {"name": "farm", "nation": 1}, t)[1] == {"error": "twin"}
+    # pausing: for a time, until further notice, not any more; saving leaves it alone
+    pause = lambda minutes, token=t: post("/city/pause", {"id": farm["id"], "minutes": minutes}, token)
+    assert farm["paused"] == 0 and abs(pause(90)[1]["paused"] - time.time() - 5400) < 5
+    assert pause(None)[1]["paused"] == -1
+    assert post("/city", {"id": farm["id"], "name": "Farm", "nation": 1, "config": farm["config"]}, t)[1]["paused"] == -1
+    assert [pause(x)[1] for x in (-1, 1.5, "5", 43201)] == [{"error": "minutes"}] * 4
+    assert pause(0)[1]["paused"] == 0
+    sql(f"UPDATE city SET paused = {int(time.time()) - 5}")
+    assert post("/me", token=t)[1]["cities"][0]["paused"] == 0
     # somebody else cannot change or remove it
     other = post("/register", {"name": "Other", "pass": a})[1]["token"]
     assert post("/city", {"id": farm["id"], "name": "Mine", "nation": 1}, other)[1] == {"error": "gone"}
     post("/city/delete", {"id": farm["id"]}, other)
+    assert pause(None, other)[1] == {"error": "gone"}
     assert len(post("/me", token=t)[1]["cities"]) == 1
     # the bot key: own cities, and those of everybody for an admin
     key = post("/key", token=other)[1]["key"]
@@ -168,6 +178,28 @@ def page_test(p):
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
     if SHOTS:
         (SHOTS / "cities.json").write_text(json.dumps(got))
+    # pause: with a time, then without
+    assert got[1]["paused"] == 0
+    page.fill("#pause-hours", "2")
+    page.fill("#pause-minutes", "30")
+    page.click("#pause .switch")
+    expect(page.locator("#pause-text")).to_contain_text("Paused until")
+    expect(page.locator("#cities [aria-current]")).to_contain_text("paused")
+    paused = lambda: post("/bot/cities", token=key, origin="")[1]["cities"][1]["paused"]
+    assert abs(paused() - time.time() - 9000) < 10
+    page.reload()
+    expect(page.locator("#cities button", has_text="Bravo")).to_contain_text("paused")
+    page.locator("#cities button", has_text="Bravo").click()
+    page.click("#pause .switch")
+    expect(page.locator("#pause-time")).to_be_visible()
+    assert paused() == 0
+    page.click("#pause .switch")
+    expect(page.locator("#pause-text")).to_contain_text("until you switch the bot on")
+    assert paused() == -1
+    expect(page.locator("#pause-on")).to_be_checked()
+    if SHOTS:
+        page.wait_for_timeout(400)  # the switch slides
+        page.screenshot(path=SHOTS / "6-paused.png")
     # phone, in the dark
     page.set_viewport_size({"width": 360, "height": 780})
     page.emulate_media(color_scheme="dark")

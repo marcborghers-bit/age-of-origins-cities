@@ -7,7 +7,7 @@ const TEXT = {
   busy: 'Too many tries. Wait a minute and try again.', login: 'That user name and password do not match.', code: 'That user name and recovery code do not match.',
   name: 'A user name has 3 to 24 letters or digits, without spaces.', taken: 'That user name is taken. Pick another one.',
   city_name: 'Fill in the name of the city as it is in the game.', nation: 'Fill in the nation number, for example 123.', twin: 'You already have a city with this name in this nation.',
-  full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
+  minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
 let token = null, me = null, city = null, dirty = false, mode = 'login';
@@ -100,6 +100,8 @@ function open(c) {
   city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, config: clean({ tasks: START }) };
   dirty = false;
   $('city-name').value = city.name; $('city-nation').value = city.nation ?? '';
+  $('pause-hours').value = $('pause-minutes').value = '';
+  pause();
   $('remove').hidden = !c; $('save').textContent = c ? 'Save' : 'Add this city';
   const others = me.cities.filter(x => x.id !== city.id);
   $('copy-row').hidden = !others.length;
@@ -108,7 +110,7 @@ function open(c) {
   list(); draw(new Set([SECTIONS[0].title]));
 }
 function list() {
-  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, `Nation #${c.nation}`))),
+  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, `Nation #${c.nation}${paused(c) ? ', paused' : ''}`))),
     button(!city.id, () => city.id && go(null), me.cities.length ? 'Add a city' : 'Your first city'));
   $('cities').lastChild.classList.add('add');
 }
@@ -157,6 +159,31 @@ $('remove').onclick = async () => {
     open(me.cities[0] ?? null); say('Removed');
   } catch (err) { say(message(err)) }
 };
+
+/* ---- pause: works at once, without Save ---- */
+const paused = c => c.paused === -1 || c.paused * 1000 > Date.now();
+function pause() {
+  const on = !!city.id && paused(city), end = new Date(city.paused * 1000), today = end.toDateString() === new Date().toDateString();
+  $('pause').hidden = !city.id; $('pause').classList.toggle('on', on); $('pause-on').checked = on; $('pause-time').hidden = on;
+  $('pause-text').textContent = !on ? 'Leave the time empty to pause until you switch the bot on again.'
+    : (city.paused === -1 ? 'Paused until you switch the bot on again.' : `Paused until ${end.toLocaleString([], { ...(!today && { dateStyle: 'medium' }), timeStyle: 'short' })}.`)
+      + ' The bot does nothing here, also no Peace Shield. It notices a change within about 10 minutes.';
+}
+$('pause-on').onchange = async () => {
+  const now = city, box = $('pause-on'), h = $('pause-hours'), m = $('pause-minutes');
+  const time = h.value || m.value ? Number(h.value) * 60 + Number(m.value) : null;
+  if (box.checked && (h.validity.badInput || m.validity.badInput || time === 0)) { box.checked = false; return say(TEXT.minutes) }
+  box.disabled = true;
+  try {
+    const r = await call('/city/pause', { id: now.id, minutes: box.checked ? time : 0 });
+    now.paused = r.paused; me.cities.find(c => c.id === now.id).paused = r.paused;
+    h.value = m.value = '';
+  } catch (err) { say(message(err)) }
+  box.disabled = false;
+  if (me) { pause(); list() }
+};
+$('pause-time').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pause-on').click() } }; // not Save
+setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused = 0; pause(); list() } }, 5000); // the time is up
 
 /* ---- the form, drawn from schema.js ---- */
 const opens = () => new Set([...$('sections').children].filter(d => d.open).map(d => d.dataset.title));

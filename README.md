@@ -14,7 +14,7 @@ User name, cities (name, nation number) and their settings. No e-mail address an
 
 Each change on `main` goes to GitHub Pages after the test passes (`.github/workflows/online.yml`). The repository must be public and Settings > Pages > Source must be "GitHub Actions".
 
-The service goes along if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit and D1 Edit). Without them the service stays as it is. Change the database only with a new file in `service/migrations/`.
+The service goes along if these secrets are set under Settings > Secrets and variables > Actions: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit and D1 Edit). Without them the service stays as it is. A pause (`city.paused`) works at once and is not part of the settings. Change the database only with a new file in `service/migrations/`.
 
 ## Who sees all cities
 
