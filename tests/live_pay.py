@@ -14,7 +14,7 @@ def register(page):
     page.click('[data-mode=register]')
     page.fill('#user', NAME); page.fill('#pass', PASS); page.click('#enter-go')
     page.click('#secret-close')
-    page.wait_for_selector('#plan:visible')
+    page.click('[data-tab=Purchase]')
 
 
 def add(page, name):
@@ -25,6 +25,7 @@ def add(page, name):
 
 def more(page):
     """Pays for the cities without a place; gives the price that was shown."""
+    page.click('[data-tab=Purchase]')
     page.click('text=Pay for these cities')
     page.wait_for_selector('#ask-yes:visible')
     price = page.inner_text('#ask-yes')
@@ -39,6 +40,7 @@ def more(page):
 
 
 def invoices(page):
+    page.click('[data-tab=Purchase]')
     page.click('text=Card and invoices')
     page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
     page.wait_for_timeout(5000)
@@ -67,6 +69,7 @@ LINK, SUBMIT = '#payment-linkOptInInput, #enableStripePass', '[data-testid=payme
 
 
 def checkout(page, button):
+    page.click('[data-tab=Purchase]')
     page.click(f'#plan-buttons >> text={button}')
     page.wait_for_url(re.compile(r'https://checkout\.stripe\.com/.*'), timeout=45000)
     frame(page, NUMBER); page.wait_for_timeout(2000)
@@ -118,10 +121,10 @@ def plan(page, words):
         page.wait_for_function('w => document.getElementById("plan-text").textContent.includes(w)', arg=words, timeout=30000)
     except Exception:
         for wait in (0, 40, 60):  # direct debit is slower: does it change by itself?
-            page.wait_for_timeout(wait * 1000); page.goto(SITE); page.wait_for_selector('#plan:visible')
-            print(f'Not "{words}". After {wait} more seconds the app says:', page.inner_text('#plan-text'))
+            page.wait_for_timeout(wait * 1000); page.goto(SITE); page.click('[data-tab=Purchase]')
+            print(f'Not "{words}". After {wait} more seconds the app says:', page.text_content('#plan-text'))
         raise SystemExit(1)
-    text = page.inner_text('#plan-text')
+    text = page.text_content('#plan-text')
     print('App says:', text)
     return text
 
@@ -134,21 +137,21 @@ def days(text):
 def by_card(page):
     add(page, 'One'); add(page, 'Two')
     checkout(page, '€100 every 6 months')
-    page.goto(SITE); page.wait_for_selector('#plan:visible')
+    page.goto(SITE); page.click('[data-tab=Purchase]')
     checkout(page, '€20 every month')
     pay(page)
     assert 26 <= days(plan(page, 'renews on')) <= 31
-    page.click('text=Cancel subscription'); page.click('#ask-yes')
+    page.click('[data-tab=Purchase]'); page.click('text=Cancel subscription'); page.click('#ask-yes')
     assert 26 <= days(plan(page, 'ends on')) <= 31
     page.click('text=Keep my subscription')
     plan(page, 'renews on')
     add(page, 'Three')
     assert more(page) in ('Pay €10', 'Pay €9.99')
     plan(page, '€30. Cities paid for: 3')
-    page.click('#remove'); page.click('#ask-yes')
+    page.click('[data-tab="City details"]'); page.click('#remove'); page.click('#ask-yes')
     plan(page, '€20. Cities paid for: 3')  # no money back, the place stays
     add(page, 'Four'); plan(page, '€30. Cities paid for: 3')
-    page.click('#remove'); page.click('#ask-yes'); plan(page, '€20. Cities paid for: 3')
+    page.click('[data-tab="City details"]'); page.click('#remove'); page.click('#ask-yes'); plan(page, '€20. Cities paid for: 3')
     add(page, 'Five'); add(page, 'Six')
     assert more(page) in ('Pay €10', 'Pay €9.99')  # one more than was paid for, not two
     plan(page, '€40. Cities paid for: 4')

@@ -16,6 +16,9 @@ export const MORE = {
 "Only the free explorations.": ["Nur die kostenlosen Erkundungen.", "Seulement les explorations gratuites.", "Alleen de gratis verkenningen.", "Solo le esplorazioni gratuite.", "Solo las exploraciones gratis."],
 "Settings": ["Einstellungen", "Réglages", "Instellingen", "Impostazioni", "Ajustes"],
 "Overview": ["Übersicht", "Aperçu", "Overzicht", "Panoramica", "Resumen"],
+"Purchase": ["Kaufen", "Achat", "Aankoop", "Acquisto", "Compra"],
+"The bot only works on cities with a subscription.": ["Der Bot arbeitet nur in Städten mit einem Abo.", "Le bot ne travaille que dans les villes avec un abonnement.", "De bot werkt alleen in steden met een abonnement.", "Il bot lavora solo nelle città con un abbonamento.", "El bot solo trabaja en ciudades con una suscripción."],
+"Your account is free. This is what other players see. You cannot pay here.": ["Dein Konto ist kostenlos. Das sehen andere Spieler. Du kannst hier nicht bezahlen.", "Ton compte est gratuit. Voici ce que voient les autres joueurs. Tu ne peux pas payer ici.", "Je account is gratis. Dit is wat andere spelers zien. Je kunt hier niet betalen.", "Il tuo account è gratuito. Questo è ciò che vedono gli altri giocatori. Qui non puoi pagare.", "Tu cuenta es gratis. Esto es lo que ven los demás jugadores. Aquí no puedes pagar."],
 "City details": ["Stadtdaten", "Infos de la ville", "Stadsgegevens", "Dati della città", "Datos de la ciudad"],
 "Switch tasks on or off. Click a name for its settings.": ["Schalte Aufgaben ein oder aus. Klicke auf einen Namen für die Einstellungen.", "Active ou désactive des tâches. Clique sur un nom pour ses réglages.", "Zet taken aan of uit. Klik op een naam voor de instellingen.", "Attiva o disattiva le attività. Clicca su un nome per le impostazioni.", "Activa o desactiva tareas. Haz clic en un nombre para ver sus ajustes."],
 };

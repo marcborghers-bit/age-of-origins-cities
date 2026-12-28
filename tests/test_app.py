@@ -465,7 +465,7 @@ def page_test(p):
         tab = page.locator(f'#tabs [data-tab="{title}"]')
         if tab.get_attribute("aria-selected") != "true":
             tab.click()
-        return page.locator("#details" if title == "City details" else f'#panel[data-title="{title}"]')
+        return page.locator({"City details": "#details", "Purchase": "#plan"}.get(title) or f'#panel[data-title="{title}"]')
 
     def name(value, nation="123"):
         section("City details")
@@ -566,16 +566,24 @@ def page_test(p):
     # no subscription yet: the bot does nothing here
     assert [(c["paid"], c["paused"], "config" in c) for c in got] == [(False, -1, False)] * 2
     expect(page.locator("#prices-rows tr")).to_have_text(["1 to 4€10€50", "5 to 9€8€40", "10 or more€7.50€37.50"])
+    expect(page.locator("#due")).to_contain_text("only works on cities with a subscription")
     name("Bravo", "125")
+    page.click("#due-go")
+    expect(page.locator("#due")).to_be_hidden()
+    expect(page.locator("#save")).to_be_hidden()
     page.click("text=€20 every month")
     page.click("#ask-no")  # not saved yet
-    page.fill("#city-nation", "123")
+    name("Bravo")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
+    shot("7-due")
+    section("Purchase")
     shot("7-subscribe")
     page.click("text=€20 every month")
+    expect(page.locator("#plan")).to_be_visible()  # back on the same tab
     expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 2.")
     expect(page.locator("#prices")).to_be_hidden()
+    expect(page.locator("#due")).to_be_hidden()
     assert page.url == PAGE + "/"
     shot("8-subscribed")
     # a third city: nothing happens there until it is paid for
@@ -586,7 +594,9 @@ def page_test(p):
     expect(page.locator("#say")).to_contain_text("not paid for yet")
     expect(page.locator("#plan-more")).to_contain_text("not paid for: Third.")
     expect(page.locator("#cities [aria-current]")).to_contain_text("not paid")
+    expect(page.locator("#due")).to_contain_text("not paid for: Third.")
     shot("8-third-city")
+    page.click("#due-go")
     page.click("text=Pay for these cities")
     expect(page.locator("#ask-text")).to_contain_text("Pay €10 now for the time until")
     expect(page.locator("#ask-text")).to_contain_text("costs €30 for 3 cities")
@@ -600,6 +610,7 @@ def page_test(p):
     expect(page.locator("#ask-text")).to_contain_text("You get no money back")
     page.click("#ask-yes")
     expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 3.")
+    section("Purchase")
     page.click("text=Cancel subscription")
     page.click("#ask-yes")
     expect(page.locator("#plan-text")).to_contain_text("ends on")
@@ -689,12 +700,14 @@ def page_test(p):
     page.click("#telegram-stop")
     expect(page.locator("#telegram-start")).to_be_visible()
     page.click("#account-close")
-    # a free account sees the prices, but nothing to pay
+    # a free account sees what a new player sees, but cannot pay
     sql("UPDATE account SET admin = 1 WHERE name_key = 'tester'")
     page.reload()
-    expect(page.locator("#plan-text")).to_contain_text("Your account is free")
+    expect(page.locator("#due")).to_be_hidden()
+    expect(section("Purchase")).to_contain_text("Your account is free")
     expect(page.locator("#prices")).to_contain_text("€7.50")
-    expect(page.locator("#plan-buttons button")).to_have_count(0)
+    expect(page.locator("#plan-buttons button")).to_have_text(["€20 every month", "€100 every 6 months"])
+    assert page.locator("#plan button:enabled:visible").count() == 0
     shot("11-free")
     sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
     page.reload()
@@ -703,7 +716,7 @@ def page_test(p):
     for lang, save in (("de", "Speichern"), ("fr", "Enregistrer"), ("nl", "Opslaan"), ("it", "Salva"), ("es", "Guardar"), ("en", "Save")):
         page.select_option("#lang", lang)
         expect(page.locator("#save")).to_have_text(save)
-        for tab in ("Troops", "City details", "Overview"):
+        for tab in ("Troops", "City details", "Purchase", "Overview"):
             section(tab)
             shot(f"lang-{lang}-{tab[:4]}")
         page.click("#account-open")

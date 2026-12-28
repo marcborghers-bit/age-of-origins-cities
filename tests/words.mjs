@@ -4,7 +4,7 @@ import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
 import { MORE } from '../public/words-more.js';
 
-const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On']); // left: not used any more, goes when words.js changes
+const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On', 'Your account is free. Other players pay these prices:']); // left: not used any more, goes when words.js changes
 
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), need = new Set();
 const add = x => Array.isArray(x) ? x.forEach(add) : x && /\p{L}/u.test(x) && need.add(x);
@@ -22,7 +22,7 @@ for (const [, , text] of html.matchAll(/(placeholder|aria-label)="([^"]*)"/g)) a
 const app = read('app.js');
 for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
 
-add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)';/m).slice(1));
+add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', PURCHASE = '(.*)';/m).slice(1));
 
 const same = new Set(['City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
   'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',

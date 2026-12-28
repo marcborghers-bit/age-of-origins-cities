@@ -103,6 +103,7 @@ async function load() {
   await language();
   view();
   open(me.cities[0] ?? null);
+  if (back) show(PURCHASE);
 }
 
 /* ---- the program for Windows: only when there is one ---- */
@@ -116,24 +117,19 @@ fetch('/setup').then(r => r.ok ? r.json() : {}).then(r => { setup = r; offer() }
 
 /* ---- subscription ---- */
 function plan() {
-  const p = me?.pay, quiet = p && (p.free || p.until && !p.late && !p.unpaid.length); // nothing to do there: below the cities
-  if (quiet ? $('plan').nextElementSibling : !$('plan').nextElementSibling) quiet ? $('work').after($('plan')) : $('work').before($('plan'));
-  $('plan').hidden = !p; $('plan-error').textContent = '';
-  $('plan-test').hidden = !!p?.free;
+  const free = !!me?.pay?.free, p = free ? { until: 0, unpaid: [] } : me?.pay; // a free account sees what a new player sees, but cannot press anything
+  $('plan-error').textContent = ''; $('plan-free').hidden = !free;
+  due();
   if (!p) return;
   const missing = me.cities.filter(c => p.places && p.unpaid.includes(c.id)), cities = Math.max(1, me.cities.length);
-  $('prices').hidden = !p.free && (p.late || !!p.until); $('plan-more').hidden = !missing.length;
+  $('prices').hidden = p.late || !!p.until; $('plan-more').hidden = !missing.length;
   $('prices-rows').replaceChildren(...PLANS.month.tiers.map(([most], i, all) => el('tr', {}, el('th', { scope: 'row' }, most === Infinity ? t('{0} or more', all[i - 1][0] + 1) : t('{0} to {1}', i ? all[i - 1][0] + 1 : 1, most)),
     ...Object.values(PLANS).map(({ tiers }) => el('td', {}, euro(tiers[i][1]))))));
-  if (p.free) {
-    $('plan-text').textContent = t('Your account is free. Other players pay these prices:');
-    return $('plan-buttons').replaceChildren();
-  }
   const date = new Date(p.until * 1000).toLocaleDateString(locale(), { dateStyle: 'long' });
   $('plan-text').textContent = p.late ? t('Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.')
     : p.until ? (p.ending ? t('Your subscription ends on {0}. You will not be charged again.', date) : t('Your subscription renews on {0} for {1}.', date, euro(total(p.plan, p.next)))) + ' ' + t('Cities paid for: {0}.', p.places)
     : t('The bot only works on cities with a subscription. It renews by itself until you cancel. You can do that here at any time, and keep the time you paid for.');
-  const b = (text, run, main) => el('button', { type: 'button', className: main ? 'main' : '', onclick: () => paying(run) }, t(text));
+  const b = (text, run, main) => el('button', { type: 'button', className: main ? 'main' : '', disabled: free, onclick: () => paying(run) }, t(text));
   const stop = b('Cancel subscription', async () => {
     if (await ask(p.late ? t('Cancel your subscription?') : t('Cancel your subscription? The bot goes on until {0}. You will not be charged again.', date), t('Cancel subscription'))) me.pay = await call('/pay/stop', { stop: true });
   });
@@ -143,6 +139,14 @@ function plan() {
     : p.until ? [stop, card] : [el('p', {}, t('Number of cities you pay for now: {0}', cities)), ...Object.entries(PLANS).map(([key, { months }]) =>
       b(t(months === 1 ? '{0} every month' : '{0} every {1} months', euro(total(key, cities)), months), () => away('/pay', { plan: key }), true))]);
 }
+function due() { // above the city, as long as something has to be paid
+  const p = me?.pay, missing = p?.places ? me.cities.filter(c => p.unpaid.includes(c.id)) : [];
+  $('due').hidden = !p || p.free || tab === PURCHASE || !p.late && !!p.until && !missing.length;
+  $('due-text').textContent = p?.late ? t('Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.')
+    : missing.length ? t('The bot does nothing yet in these cities, because they are not paid for: {0}.', missing.map(c => c.name).join(', '))
+    : t('The bot only works on cities with a subscription.');
+}
+$('due-go').onclick = () => show(PURCHASE);
 const euro = cents => (cents / 100).toLocaleString(locale(), { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 });
 async function more(p, date) { // places for the cities that came later
   const { cities, at, now } = await call('/pay/more');
@@ -263,7 +267,7 @@ setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused =
 
 /* ---- the form, drawn from schema.js ---- */
 // The overview has all switches; each section has its own tab. Only the open tab is drawn, from city.config.
-const OVERVIEW = 'Overview', DETAILS = 'City details';
+const OVERVIEW = 'Overview', DETAILS = 'City details', PURCHASE = 'Purchase';
 const isSwitch = f => f.type === 'task' || f.path === 'world_battle.troops_home';
 const isOn = f => f.type === 'task' ? city.config.tasks.includes(f.key) : city.config.world_battle.troops_home;
 function turn(f, v) {
@@ -271,10 +275,10 @@ function turn(f, v) {
   else city.config.world_battle.troops_home = v;
 }
 function tabs() {
-  const all = [OVERVIEW, ...SECTIONS.map(s => s.title), DETAILS];
+  const all = [OVERVIEW, ...SECTIONS.map(s => s.title), DETAILS, ...me.pay ? [PURCHASE] : []], ids = { [DETAILS]: ['tab-details', 'details'], [PURCHASE]: ['tab-purchase', 'plan'] };
   $('tabs').replaceChildren(...all.map((title, i) => {
-    const b = el('button', { type: 'button', role: 'tab', id: title === DETAILS ? 'tab-details' : 'tab-' + i, tabIndex: title === tab ? 0 : -1, onclick: () => show(title),
-      'aria-selected': String(title === tab), 'aria-controls': title === DETAILS ? 'details' : 'panel' }, t(title));
+    const b = el('button', { type: 'button', role: 'tab', id: ids[title]?.[0] ?? 'tab-' + i, tabIndex: title === tab ? 0 : -1, onclick: () => show(title),
+      'aria-selected': String(title === tab), 'aria-controls': ids[title]?.[1] ?? 'panel' }, t(title));
     b.dataset.tab = title;
     b.onkeydown = e => {
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
@@ -285,18 +289,19 @@ function tabs() {
   }));
 }
 function show(title) {
-  tab = title;
+  tab = title === PURCHASE && !me.pay ? OVERVIEW : title;
   tabs(); draw();
   const strip = $('tabs'), b = strip.querySelector('[aria-selected=true]'); // on a phone the tabs scroll sideways
   strip.scrollLeft = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
 }
 function draw() {
-  $('panel').hidden = tab === DETAILS; $('details').hidden = tab !== DETAILS;
-  pause();
+  $('panel').hidden = tab === DETAILS || tab === PURCHASE; $('details').hidden = tab !== DETAILS;
+  $('plan').hidden = tab !== PURCHASE; $('bar').hidden = tab === PURCHASE; // nothing to save there
+  pause(); due();
   const s = SECTIONS.find(x => x.title === tab);
   $('panel').className = s ? 'card' : ''; $('panel').dataset.title = tab;
   $('panel').setAttribute('aria-labelledby', $('tabs').querySelector('[aria-selected=true]').id);
-  $('panel').replaceChildren(...tab === DETAILS ? [] : s ? section(s) : overview());
+  $('panel').replaceChildren(...s ? section(s) : tab === OVERVIEW ? overview() : []);
 }
 function overview() {
   return [el('p', { className: 'note' }, t('Switch tasks on or off. Click a name for its settings.') + ' ' + t('The bot never spends gold.')),

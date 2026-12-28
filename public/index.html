@@ -45,18 +45,7 @@
     <p><a href="/download" class="main">Download for Windows</a><small class="get-text"></small></p>
   </section>
 
-  <section id="plan" class="card" aria-label="Subscription" hidden>
-    <p id="plan-text"></p>
-    <div id="prices" hidden>
-      <table><thead><tr><th scope="col">Number of cities</th><th scope="col">Every month</th><th scope="col">Every 6 months</th></tr></thead><tbody id="prices-rows"></tbody></table>
-      <p class="note">The price is per city and counts for all your cities. Pay 6 months at once and get 1 month free.</p>
-      <p class="note">You can add and remove cities later. For a new city you pay only the rest of the period. When you remove one, the price goes down at the next renewal.</p>
-    </div>
-    <p id="plan-more" hidden></p>
-    <p id="plan-test" class="note">Test mode: no real money is taken. Pay with card number 4242 4242 4242 4242, any date in the future and any code.</p>
-    <div class="adds" id="plan-buttons"></div>
-    <p class="error" id="plan-error" role="alert"></p>
-  </section>
+  <section id="due" class="card" aria-label="Subscription" hidden><p id="due-text"></p><button type="button" id="due-go" class="main">Purchase</button></section>
 
   <section id="work" hidden>
     <nav id="cities" aria-label="Your cities"></nav>
@@ -79,7 +68,20 @@
         <p class="note" id="login-note">Give cities that you open with the same login the same nickname. Never fill in a password or an e-mail address here. Nobody needs your password, also not the person who runs the bot.</p>
       </div>
       <p><button type="button" id="remove" class="danger">Remove this city</button></p></div>
-      <div class="bar"><p id="say" role="status"></p><button id="save" class="main">Save</button></div>
+      <div id="plan" class="card" role="tabpanel" aria-labelledby="tab-purchase" hidden>
+        <p id="plan-free">Your account is free. This is what other players see. You cannot pay here.</p>
+        <p id="plan-text"></p>
+        <div id="prices" hidden>
+          <table><thead><tr><th scope="col">Number of cities</th><th scope="col">Every month</th><th scope="col">Every 6 months</th></tr></thead><tbody id="prices-rows"></tbody></table>
+          <p class="note">The price is per city and counts for all your cities. Pay 6 months at once and get 1 month free.</p>
+          <p class="note">You can add and remove cities later. For a new city you pay only the rest of the period. When you remove one, the price goes down at the next renewal.</p>
+        </div>
+        <p id="plan-more" hidden></p>
+        <p id="plan-test" class="note">Test mode: no real money is taken. Pay with card number 4242 4242 4242 4242, any date in the future and any code.</p>
+        <div class="adds" id="plan-buttons"></div>
+        <p class="error" id="plan-error" role="alert"></p>
+      </div>
+      <div class="bar" id="bar"><p id="say" role="status"></p><button id="save" class="main">Save</button></div>
     </form>
   </section>
 </main>
