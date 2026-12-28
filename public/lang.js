@@ -1,4 +1,4 @@
-// The languages of the page. The English text is the key: words.js has the others.
+// The languages of the page. The English text is the key: words.js and words-more.js have the others.
 export const LANGS = { en: 'English', de: 'Deutsch', fr: 'Français', nl: 'Nederlands', it: 'Italiano', es: 'Español' };
 export let lang = 'en';
 let words = {};
@@ -25,8 +25,12 @@ for (const name of ['placeholder', 'aria-label']) for (const e of document.query
 const title = document.title;
 fixed.push(() => { document.title = t(title) });
 
+async function every() {
+  const [{ WORDS }, { MORE }] = await Promise.all([import('./words.js'), import('./words-more.js')]);
+  return { ...WORDS, ...MORE };
+}
 export async function speak(to) {
-  const i = Object.keys(LANGS).indexOf(to) - 1, all = i < 0 ? {} : (await import('./words.js')).WORDS;
+  const i = Object.keys(LANGS).indexOf(to) - 1, all = i < 0 ? {} : await every();
   words = Object.fromEntries(Object.entries(all).map(([text, others]) => [text, others[i]]));
   document.documentElement.lang = lang = to;
   fixed.forEach(f => f());

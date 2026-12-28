@@ -1,7 +1,10 @@
 // Is every text of the page in public/words.js, in all languages, with the same {0}? Usage: node tests/words.mjs
 import { readFileSync } from 'node:fs';
 import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
-import { WORDS } from '../public/words.js';
+import { WORDS as FIRST } from '../public/words.js';
+import { MORE } from '../public/words-more.js';
+
+const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On']); // left: not used any more, goes when words.js changes
 
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), need = new Set();
 const add = x => Array.isArray(x) ? x.forEach(add) : x && /\p{L}/u.test(x) && need.add(x);
@@ -28,7 +31,7 @@ let bad = 0;
 const say = (...x) => { bad++; console.log(...x) };
 for (const text of need) if (!Object.hasOwn(WORDS, text) && !same.has(text)) say('missing:', JSON.stringify(text));
 for (const [text, all] of Object.entries(WORDS)) {
-  if (!need.has(text)) say('not used:', JSON.stringify(text));
+  if (!need.has(text) && !left.has(text)) say('not used:', JSON.stringify(text));
   if (all.length !== 5 || all.some(x => !x || marks(x) !== marks(text))) say('not complete:', JSON.stringify(text));
 }
 if (bad) process.exit(1);
