@@ -48,7 +48,7 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 
 `service/telegram.js` sends one message when a bot reports a problem it cannot solve (`POST /bot/status`, every 5 minutes) or is not heard from for 20 minutes (the cron trigger). When it is solved, that message is changed, without a new one. Paused cities, cities without a subscription and a bot that was stopped on purpose give no warning. Players connect under their account.
 
-A bot also reports when a special event starts in the game (`POST /bot/event`, `EVENTS` in `service/telegram.js`): one message per event and city, or per day for the events of a whole day, which come without a sound. Players can switch those off.
+A bot also reports when a special event starts in the game (`POST /bot/event`, `EVENTS` in `service/telegram.js`): with `minutes` when it still has to start: one message per event and city, or per day for the events of a whole day, which come without a sound. Players can switch those off.
 
 - **On:** make a bot with @BotFather on Telegram and store its token as the secret `TELEGRAM_TOKEN` of the Worker (type Secret). Never put it in this repository. Without it the page does not offer warnings. The webhook is set each time a player connects.
 

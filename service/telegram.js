@@ -14,7 +14,7 @@ const EVENTS = {
   capital_war: 'Capital War', global_conquest: 'Global Conquest', chaosland: 'Chaosland', battle_frenzy: 'Battle Frenzy',
   ironblood: 'Ironblood Battlefield', hopeless: 'Hopeless Battlefield', alliance_bounty: 'Alliance Bounty', treasure_hunt: 'Alliance Treasure Hunt',
   cannon_defense: 'Giant Cannon Defense', drag_racing: 'Brutal Drag Racing', escape_upwards: 'Escape Upwards', giant_wyrm: 'Giant Wyrm Invasion',
-  mysterious_island: 'Mysterious Island',
+  mysterious_island: 'Mysterious Island', polar_invasion: 'Polar Invasion', wasteland_showdown: 'Wasteland Showdown',
 };
 const DAILY = ['iron_grip', 'mother_of_doom', 'medicis_treasure', 'tyrannosaurus', 'world_battle'];
 const PROBLEMS = ['game', 'emulator', 'login', 'silent'];
@@ -72,10 +72,11 @@ export async function event(env, b, key, owner) {
   const a = await env.DB.prepare('SELECT telegram, lang, events FROM account WHERE id = ?').bind(id).first();
   if (!on(env) || !a.telegram || !a.events) return {};
   const city = daily ? '' : String(b.city ?? '').replace(/[\p{C}"\\<>]/gu, '').slice(0, 30), row = [id, b.event, city];
+  const soon = Number.isInteger(b.minutes) && b.minutes > 0 && b.minutes <= 120 && b.minutes; // minutes until it starts; else it has started
   const [, r] = await env.DB.batch([env.DB.prepare('DELETE FROM event WHERE account = ? AND at < ?').bind(id, t - 30 * 24 * 60 * MIN),
     env.DB.prepare('INSERT INTO event VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET at = ?4 WHERE at < ?5').bind(...row, t, t - (daily ? 20 : 1) * 60 * MIN)]);
   if (!r.meta.changes) return {};
-  try { await say(env, a.telegram, '📣 ' + words(a.lang, daily ? 'today' : city ? 'started_in' : 'started').replace(/\{(\d)\}/g, (_, i) => [name, city][i]), daily) }
+  try { await say(env, a.telegram, '📣 ' + words(a.lang, soon ? 'soon' : daily ? 'today' : city ? 'started_in' : 'started').replace(/\{(\d)\}/g, (_, i) => [name, city, soon][i]) + (soon && city ? ` (${city})` : ''), daily) }
   catch (e) {
     await env.DB.prepare('DELETE FROM event WHERE account = ? AND event = ? AND city = ?').bind(...row).run(); // the bot tries again
     if (!e.blocked) throw e;

@@ -393,7 +393,7 @@ def warning_test():
     address = "10.0.0.5"  # too many calls for one place
     # special events: one message each, per city; those of a whole day once, without a sound
     chat("/start " + post("/telegram/start", token=t)[1]["code"])
-    event = lambda name, city="Farm", key=key: post("/bot/event", {"event": name, "city": city}, key, origin="")
+    event = lambda name, city="Farm", key=key, **more: post("/bot/event", {"event": name, "city": city, **more}, key, origin="")
     seen = len(sent)
     assert event("elite_wars", key="aoo_no")[0] == 401 and event("party")[1] == {"error": "event"}
     event("elite_wars"), event("elite_wars"), event("elite_wars", "Se<co>nd"), event("mother_of_doom"), event("mother_of_doom", "Second")
@@ -412,6 +412,8 @@ def warning_test():
     assert len(new()) == 5
     post("/telegram/events", {"events": True}, t), event("world_battle"), event("world_battle", "Second"), event("triangle_war")
     assert new()[5:] == ["📣 Today in the game: World Battle.", "📣 Triangle War has started in your city Farm."], new()
+    event("polar_invasion", minutes=29), event("polar_invasion", minutes=1), event("chaosland", "", minutes=5), event("void_war", minutes="<b>")
+    assert new()[7:] == ["📣 Polar Invasion starts in 29 min. (Farm)", "📣 Chaosland starts in 5 min.", "📣 Void War has started in your city Farm."], new()
     # by hand: anything gets an answer, the code works without /start; guessing is stopped
     post("/telegram/stop", token=t)
     chat("hello", 55), chat("/start", 55)
