@@ -7,9 +7,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
 PORT = 8788
-calls, subs, sessions, prices, configs = [], {}, {}, [], []
+calls, subs, sessions, prices, configs, waiting = [], {}, {}, [], [], {}
 down = threading.Event()  # set: Stripe does not answer
 cards_only = threading.Event()  # set: the account cannot do Bancontact
+asks = threading.Event()  # set: the bank wants the player to agree to a payment
+debit = threading.Event()  # set: paid by direct debit, which cannot wait with a change until the money is there
+refused = threading.Event()  # set: the card is refused
+charged = []  # cents, for changes in the middle of a period
+
+
+def total(sub, cities):
+    p = next(x for x in prices if x["id"] == sub["price"])
+    return cities * int(next(p[f"tiers[{i}][unit_amount]"] for i in range(3) if p[f"tiers[{i}][up_to]"] == "inf" or cities <= int(p[f"tiers[{i}][up_to]"])))
+
+
+def rest(sub, cities, at):
+    """What a change to so many cities costs for the rest of the period, against what was billed last."""
+    i = sub["items"]["data"][0]
+    part = (i["current_period_end"] - int(at)) / (i["current_period_end"] - i["current_period_start"])
+    return [-round(total(sub, sub["billed"]) * part), round(total(sub, cities) * part)]
+
+
+def change(sub, cities, at):
+    charged.append(sum(rest(sub, cities, at)))
+    sub["items"]["data"][0]["quantity"] = sub["billed"] = cities
+
+
+def renew(sub):
+    i = sub["items"]["data"][0]
+    i["current_period_start"], i["current_period_end"] = i["current_period_end"], i["current_period_end"] + 30 * 86400
+    sub["billed"] = i["quantity"]
 
 
 def answer(method, path, p):
@@ -39,8 +66,29 @@ def answer(method, path, p):
         if method == "DELETE":
             s["status"] = "canceled"
         else:
-            s["cancel_at_period_end"] = p["cancel_at_period_end"] == "true"
+            if "cancel_at_period_end" in p:
+                s["cancel_at_period_end"] = p["cancel_at_period_end"] == "true"
+            s["metadata"].update({k[9:-1]: v for k, v in p.items() if k.startswith("metadata[")})
+            if "items[0][id]" in p:
+                i, cities = s["items"]["data"][0], int(p["items[0][quantity]"])
+                assert p["items[0][id]"] == i["id"]
+                if p["proration_behavior"] == "none":
+                    i["quantity"] = cities
+                    return s
+                if debit.is_set() and p["payment_behavior"] == "pending_if_incomplete":
+                    raise ValueError("Not with direct debit")
+                if refused.is_set():
+                    raise PermissionError("Card declined")
+                if asks.is_set():
+                    waiting[m[1]] = (s, cities, p["proration_date"])
+                    return {**s, "pending_update": {}, "latest_invoice": {"hosted_invoice_url": f"http://localhost:{PORT}/bank/{m[1]}"}}
+                change(s, cities, p["proration_date"])
         return s
+    if path == "/invoices/create_preview":
+        s = subs[p["subscription"]]
+        assert p["subscription_details[items][0][id]"] == s["items"]["data"][0]["id"] and p["subscription_details[proration_behavior]"] == "always_invoice"
+        parts = rest(s, int(p["subscription_details[items][0][quantity]"]), p["subscription_details[proration_date]"])
+        return {"lines": {"data": [{"amount": x, "parent": {"subscription_item_details": {"proration": True}}} for x in parts]}}
     if path == "/billing_portal/configurations":
         if method == "POST":
             configs.append({"id": "bpc_1"})
@@ -70,8 +118,13 @@ class Handler(BaseHTTPRequestHandler):
             months = int(next(x for x in prices if x["id"] == s["line_items[0][price]"])["recurring[interval_count]"])
             n = f"sub_{len(subs)}"
             subs[n] = {"id": n, "customer": s["customer"], "status": "active", "cancel_at_period_end": False, "cancel_at": None,
-                       "items": {"data": [{"current_period_end": int(time.time()) + months * 30 * 86400}]}}
+                       "metadata": {}, "price": s["line_items[0][price]"], "billed": int(s["line_items[0][quantity]"]),
+                       "items": {"data": [{"id": "si_" + n, "quantity": int(s["line_items[0][quantity]"]), "price": {"recurring": {"interval_count": months}},
+                                           "current_period_start": int(time.time()), "current_period_end": int(time.time()) + months * 30 * 86400}]}}
             return self.reply(303, "", Location=s["success_url"])
+        if url.path.startswith("/bank/"):
+            change(*waiting.pop(url.path[6:]))
+            return self.reply(200, "<title>Bank</title>")
         if url.path == "/card":
             return self.reply(200, "<title>Card</title>")
         if not url.path.startswith("/v1/"):
@@ -80,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(500, '{"error": {"message": "down"}}')
         try:
             self.reply(200, json.dumps(answer(self.command, url.path.removeprefix("/v1"), dict(parse_qsl(text)))))
+        except PermissionError as e:
+            self.reply(402, json.dumps({"error": {"message": str(e)}}))
         except ValueError as e:
             self.reply(400, json.dumps({"error": {"message": str(e)}}))
         except KeyError as e:

@@ -23,6 +23,8 @@ LINKED=$(bot /bot/link/claim "{\"secret\":\"$SECRET\"}" | jq -er .key)
 bot /bot/cities '{}' "$LINKED" | jq -e '(.cities | length) == 1' > /dev/null
 bot /bot/version '{}' "$LINKED" | jq -e 'type == "object"' > /dev/null
 bot /bot/status '{"problem":""}' "$LINKED" | jq -e 'type == "object"' > /dev/null
+# the program for Windows: published or not, without a login
+curl -sS --fail-with-body "$S/setup" | jq -r '"Installer on the page: " + (.version // "none")'
 # Telegram knows the token and accepts the webhook
 send /telegram/start '{}' | jq -er 'select(.url | startswith("https://t.me/")) | "Telegram \(.bot), last delivery error: " + (.trouble | if . == "" then "none" else . end)'
 echo "The service works."

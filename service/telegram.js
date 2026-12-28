@@ -6,8 +6,17 @@ import { words } from './words.js';
 
 const MIN = 6e4, SILENT = 20 * MIN, OLD = 24 * 60 * MIN, CODE = 15 * MIN, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // silent for longer than OLD: no use to warn any more
 // Special events, with their names in the game; a bot sends the key (bot/events.py there). DAILY: on for a whole game day.
-const EVENTS = { elite_wars: 'Elite Wars', zombie_uprise: 'Zombie Uprise', doom_arena: 'Doom Arena', iron_grip: "Doom's Iron Grip", mother_of_doom: 'Mother of Doom' };
-const DAILY = ['iron_grip', 'mother_of_doom'];
+// The same keys as in bot/events.py of the bot. Events that only sell something are left out on purpose.
+const EVENTS = {
+  elite_wars: 'Elite Wars', zombie_uprise: 'Zombie Uprise', doom_arena: 'Doom Arena', iron_grip: "Doom's Iron Grip", mother_of_doom: 'Mother of Doom',
+  medicis_treasure: "Medici's Treasure", tyrannosaurus: 'Tyrannosaurus Invasion', world_battle: 'World Battle',
+  strongest_commander: 'Strongest Commander', void_war: 'Void War', triangle_war: 'Triangle War', duel_of_dominance: 'Duel of Dominance',
+  capital_war: 'Capital War', global_conquest: 'Global Conquest', chaosland: 'Chaosland', battle_frenzy: 'Battle Frenzy',
+  ironblood: 'Ironblood Battlefield', hopeless: 'Hopeless Battlefield', alliance_bounty: 'Alliance Bounty', treasure_hunt: 'Alliance Treasure Hunt',
+  cannon_defense: 'Giant Cannon Defense', drag_racing: 'Brutal Drag Racing', escape_upwards: 'Escape Upwards', giant_wyrm: 'Giant Wyrm Invasion',
+  mysterious_island: 'Mysterious Island',
+};
+const DAILY = ['iron_grip', 'mother_of_doom', 'medicis_treasure', 'tyrannosaurus', 'world_battle'];
 const PROBLEMS = ['game', 'emulator', 'login', 'silent'];
 
 export const on = env => !!env.TELEGRAM_TOKEN;

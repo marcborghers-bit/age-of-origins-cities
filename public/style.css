@@ -40,7 +40,9 @@ button:disabled{opacity:.5;cursor:default}
 #pause.on{border:2px solid var(--on)}
 #pause-time{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:0 0 10px 56px}
 #pause-time label{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}#pause-time input{width:76px}
-#plan{margin-bottom:20px}#plan p:first-child{margin-bottom:6px}#plan .note{margin:0}#plan .adds{padding-bottom:0}
+#get{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:20px 0}#get>div{flex:1 1 320px}#get p{margin:0 0 6px}#get small{display:block;margin-top:6px}small.get-text{color:var(--soft);font-size:14px}#get-again a{color:inherit;font-weight:600}
+#plan{margin-bottom:20px}#plan p:first-child{margin-bottom:6px}#plan .note{margin:0}#plan .adds{padding-bottom:0}#plan .adds p{flex-basis:100%;margin:0;font-weight:600}#plan-more button{margin:6px 0 0;display:block}
+#prices table{border-collapse:collapse;width:100%;max-width:480px;margin:4px 0 10px;font-variant-numeric:tabular-nums}#prices th,#prices td{text-align:right;padding:7px 0 7px 12px;border-bottom:1px solid var(--line)}#prices th:first-child{text-align:left;padding-left:0}#prices tbody th{font-weight:400}#prices .note{margin-bottom:6px}
 #sections{display:grid;gap:12px;margin-bottom:20px}
 details{background:var(--card);border:1px solid var(--line);border-radius:10px}
 summary{padding:14px 18px;cursor:pointer;font-weight:700;font-size:18px;display:flex;gap:12px;align-items:baseline;justify-content:space-between;list-style:none}

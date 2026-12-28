@@ -3,7 +3,7 @@
 import { LOGINS, clean, problems } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
 import { WORDS } from './words.js';
-import { Fail, PAY, paid, pays, refresh, state, stopAll } from './pay.js';
+import { Fail, PAY, covers, paid, pays, refresh, state, stopAll } from './pay.js';
 import { TELEGRAM, event, hook, silence, status, state as warnings } from './telegram.js';
 
 const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100, MAX_PAUSE = 43200, MAX_COMPUTERS = 10; // days a login lasts, cities per account, new accounts per day, minutes, linked computers per account
@@ -91,7 +91,7 @@ const PATHS = {
           WHERE (SELECT count(*) FROM city WHERE account = ?2) < ${MAX_CITIES} RETURNING *`);
     const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(config), t, kind, login).first();
     if (!r) throw b.id ? new Fail(404, 'gone') : new Fail(409, 'full');
-    return show(r);
+    return { ...show(r), ...(!b.id && { pay: await state(env, me, true) }) };
   },
   // pause the bot for a city, at once: minutes = a number, null = until it is switched on again, 0 = switch it on
   async '/city/pause'(env, b, me) {
@@ -104,7 +104,7 @@ const PATHS = {
   },
   async '/city/delete'(env, b, me) {
     await env.DB.prepare('DELETE FROM city WHERE id = ? AND account = ?').bind(String(b.id), me.id).run();
-    return {};
+    return { pay: await state(env, me, true) };
   },
   // a new key for the bot; the old one stops working
   async '/key'(env, b, me) {
@@ -176,18 +176,18 @@ async function keyOwner(env, key) {
   return a;
 }
 // the cities for the bot: its own, or those of everybody for an admin.
-// Without a subscription a city is paused and its settings stay here; paid tells why.
+// A city that is not paid for is paused and its settings stay here; paid tells why.
 async function bot(env, key) {
   const a = await keyOwner(env, key);
-  const { results } = await env.DB.prepare(`SELECT c.*, a.name AS owner FROM city c JOIN account a ON a.id = c.account
+  const { results } = await env.DB.prepare(`SELECT c.*, a.name AS owner, row_number() OVER (PARTITION BY c.account ORDER BY c.rowid) AS nth FROM city c JOIN account a ON a.id = c.account
     WHERE ?1 = 1 OR c.account = ?2 ORDER BY c.name_key, c.nation`).bind(a.admin, a.id).all();
   let ok = () => true;
   if (pays(env)) {
     const { results: accounts } = await env.DB.prepare(`SELECT id, admin, customer, sub, checked FROM account a
       WHERE (?1 = 1 OR id = ?2) AND EXISTS (SELECT 1 FROM city WHERE account = a.id)`).bind(a.admin, a.id).all();
     await refresh(env, accounts);
-    const on = new Set(accounts.filter(paid).map(x => x.id));
-    ok = c => on.has(c.account);
+    const of = new Map(accounts.map(x => [x.id, x]));
+    ok = c => covers(of.get(c.account), c.nth);
   }
   return { account: a.name, lang: a.lang, all: !!a.admin, cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
 }
@@ -211,6 +211,22 @@ async function download(env, key) {
   return new Response(file, { headers: { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' } });
 }
 
+// The program for a new player, in KV: `setup` = {version, sha256, size, parts} and the pieces `setup:<version>:0` and on,
+// because one value holds at most 25 MiB. Without `setup` nothing is offered. No login needed.
+const setup = env => env.RELEASES.get('setup', 'json');
+async function installer(env) {
+  const now = await setup(env);
+  const part = i => env.RELEASES.get(`setup:${now.version}:${i}`, { type: 'stream', cacheTtl: 86400 }); // a piece never changes
+  const first = now && await part(0);
+  if (!first) throw new Fail(404, 'path');
+  const { readable, writable } = new FixedLengthStream(now.size);
+  (async () => {
+    for (let i = 0; i < now.parts; i++) await (i ? await part(i) : first).pipeTo(writable, { preventClose: true });
+    await writable.close();
+  })().catch(e => { console.error(e); return writable.abort(e) }).catch(() => { }); // the browser then says that the download failed
+  return new Response(readable, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="CityWatch-Setup.exe"', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async scheduled(event, env) { await silence(env) },
   async fetch(req, env) {
@@ -218,8 +234,15 @@ export default {
     const { pathname, origin } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
     const isBot = pathname.startsWith('/bot/'), head = { 'Cache-Control': 'no-store' };
     if (pathname === '/bot/telegram' && req.method === 'POST') return hook(env, req);
-    if (!isBot && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
+    const free = req.method === 'GET' && { '/setup': 1, '/download': 1 }[pathname];
+    if (!isBot && !free && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
     try {
+      if (free) {
+        if (!(await env.CALLS.limit({ key: ip })).success) throw new Fail(429, 'busy');
+        if (pathname === '/download') return await installer(env);
+        const now = await setup(env);
+        return Response.json(now ? { version: now.version, size: now.size } : {}, { headers: head });
+      }
       const open = Object.hasOwn(OPEN, pathname) && OPEN[pathname], link = Object.hasOwn(BOT, pathname) && BOT[pathname], path = Object.hasOwn(PATHS, pathname) && PATHS[pathname];
       const read = { '/bot/cities': bot, '/bot/version': version }, file = pathname === '/bot/download';
       if (req.method !== (file ? 'GET' : 'POST') || !(file || Object.hasOwn(read, pathname) || link || open || path)) throw new Fail(404, 'path');

@@ -1,7 +1,12 @@
 // Everything a city can be set to. Used by the page (to draw the form) and by the Cloudflare
 // Worker (to check what is saved). The bot has its own list of the same settings: bot/online.py.
-// What a subscription costs: every so many months, in euro cents.
-export const PLANS = { month: { months: 1, cents: 1000 }, half: { months: 6, cents: 5000 } };
+// What a subscription costs: every so many months, in euro cents for each city: [up to so many cities, cents].
+// The price of a row counts for all cities of the player.
+export const PLANS = {
+  month: { months: 1, tiers: [[4, 1000], [9, 800], [Infinity, 750]] },
+  half: { months: 6, tiers: [[4, 5000], [9, 4000], [Infinity, 3750]] },
+};
+export const total = (plan, cities) => cities * PLANS[plan].tiers.find(([most]) => cities <= most)[1];
 
 // How a player logs in to the game. Only the kind and a nickname are kept, never a password.
 export const LOGINS = [['', 'Not filled in'], ['facebook', 'Facebook'], ['google', 'Google'], ['game', 'Game account'], ['other', 'Something else']];

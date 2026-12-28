@@ -2,6 +2,7 @@
 
 Usage: python3 tests/test_app.py [folder for screenshots]
 """
+import http.client
 import json
 import os
 import shutil
@@ -116,7 +117,7 @@ def link_test():
     ask = lambda key: post("/bot/version", token=key, origin="")
     def download(key):
         try:
-            with urllib.request.urlopen(urllib.request.Request(SERVICE + "/bot/download", headers={"Authorization": "Bearer " + key})) as r:
+            with urllib.request.urlopen(urllib.request.Request(SERVICE + "/bot/download", headers={"Authorization": "Bearer " + key, "CF-Connecting-IP": address})) as r:
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
             return e.code, b""
@@ -133,6 +134,35 @@ def link_test():
     assert post("/link", {"code": "CCCC-1111", "allow": True}, t)[0] == 410 and claim("c")[0] == 410
     assert post("/me", token=t)[1]["computers"] == 1 and post("/unlink", token=t)[0] == 200
     assert bot(got["key"])[0] == 401 and bot(by_hand)[0] == 200
+
+
+def setup_test():
+    """The program for Windows, in pieces: anybody can download it once it is published."""
+    def get(path):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SERVICE + path, headers={"CF-Connecting-IP": address})) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+        except http.client.IncompleteRead as e:
+            return "broken", e.partial, {}
+    pieces = [os.urandom(3_000_000), os.urandom(2_000_000), b"end"]
+    whole = b"".join(pieces)
+    for i, piece in enumerate(pieces):
+        path = Path(STATE) / "piece"
+        path.write_bytes(piece)
+        kv(f"setup:1.0.0:{i}", None, path)
+    assert get("/setup")[:2] == (200, b"{}") and get("/download")[0] == 404
+    kv("setup", json.dumps({"version": "1.0.0", "sha256": "x", "size": len(whole), "parts": 3}))
+    assert json.loads(get("/setup")[1]) == {"version": "1.0.0", "size": len(whole)}
+    code, data, head = get("/download")
+    assert code == 200 and data == whole and head["Content-Length"] == str(len(whole)) and "CityWatch-Setup.exe" in head["Content-Disposition"]
+    assert post("/download", origin=None)[0] == 403 and post("/setup")[0] == 404
+    kv("setup", json.dumps({"version": "1.0.0", "sha256": "x", "size": len(whole) + 9, "parts": 4}))
+    code, data, head = get("/download")
+    assert code == "broken", (code, len(data), data[:80])  # a piece is missing: never looks complete
+    kv("setup", json.dumps({"version": "2.0.0", "sha256": "x", "size": 5, "parts": 1}))
+    assert get("/download")[0] == 404
 
 
 def pay_test():
@@ -168,7 +198,8 @@ def pay_test():
     assert abs(pay()["until"] - time.time() - 180 * 86400) < 60
     assert post("/pay", {"plan": "month"}, t)[1] == {"error": "paid"}
     assert len({p["lookup_key"] for p in fake.prices}) == len(fake.prices) == 2, fake.prices
-    assert {(p["unit_amount"], p["recurring[interval_count]"], p["currency"]) for p in fake.prices} == {("1000", "1", "eur"), ("5000", "6", "eur")}
+    assert [[p[f"tiers[{i}][{x}]"] for i in range(3) for x in ("up_to", "unit_amount")] for p in sorted(fake.prices, key=lambda p: p["recurring[interval_count]"])] == [
+        ["4", "1000", "9", "800", "inf", "750"], ["4", "5000", "9", "4000", "inf", "3750"]] and {(p["tiers_mode"], p["currency"]) for p in fake.prices} == {("volume", "eur")}
     # Stripe is down: nothing changes for who paid
     fake.down.set()
     old()
@@ -190,6 +221,85 @@ def pay_test():
     assert s["status"] == "active" and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and s["status"] == "canceled"
 
 
+def places_test():
+    """The price goes by the number of cities: adding, removing and renewing."""
+    fake = fake_stripe
+    t = post("/register", {"name": "Lord", "pass": "a" * 64})[1]["token"]
+    key = post("/key", token=t)[1]["key"]
+    add = lambda name: post("/city", {"name": name, "nation": 1}, t)[1]
+    more = lambda **b: post("/pay/more", b, t)
+    works = lambda: {c["name"] for c in post("/bot/cities", token=key, origin="")[1]["cities"] if c["paid"]}
+
+    def pay():
+        global address
+        address = "10.1.0." + str(len(fake.calls) % 250)  # so many calls: not all from one place
+        sql("UPDATE account SET checked = 1 WHERE name_key = 'lord'")
+        p = post("/me", token=t)[1]["pay"]
+        return p["places"], p["next"], len(p["unpaid"])
+
+    assert more()[1] == {"error": "plan"}
+    c = {n: add(n) for n in "ZYXW"}
+    assert c["W"]["pay"]["places"] == 0 and len(c["W"]["pay"]["unpaid"]) == 4
+    urllib.request.urlopen(post("/pay", {"plan": "month"}, t)[1]["url"])
+    s = list(fake.subs.values())[-1]
+    i = s["items"]["data"][0]
+    assert pay() == (4, 4, 0) and works() == set("ZYXW") and more()[1] == {"error": "changed"}
+    # halfway: a fifth city changes nothing (4 x 10 = 5 x 8), a sixth costs half of 8 euro. It works only after the yes.
+    i["current_period_start"] -= 15 * 86400
+    i["current_period_end"] -= 15 * 86400
+    c["V"] = add("V")
+    assert c["V"]["pay"]["unpaid"] == [c["V"]["id"]] and works() == set("ZYXW")
+    offer = more()[1]
+    assert (offer["cities"], offer["now"]) == (5, 0) and pay() == (4, 4, 1)
+    c["A"] = add("A")
+    assert more(cities=5, at=offer["at"])[1] == {"error": "changed"}  # another city in the meantime
+    offer = more()[1]
+    assert (offer["cities"], offer["now"]) == (6, 400), offer
+    assert more(cities=6, at=offer["at"] + 86400)[1] == more(cities=6, at=offer["at"] - 86400)[1] == {"error": "changed"}
+    fake.refused.set()
+    assert more(cities=6, at=offer["at"]) == (402, {"error": "card"}) and pay() == (4, 4, 2)
+    fake.refused.clear()
+    assert more(cities=6, at=offer["at"])[1]["pay"]["places"] == 6 and fake.charged[-1] == 400 and works() == set("ZYXWVA")
+    assert more(cities=6, at=offer["at"])[1] == {"error": "changed"}  # not twice
+    # two go: no money back, the places stay for others, the renewal gets cheaper
+    charged = len(fake.charged)
+    gone = post("/city/delete", {"id": c["Z"]["id"]}, t)[1]["pay"]
+    assert (gone["places"], gone["next"], gone["unpaid"]) == (6, 5, [])
+    post("/city/delete", {"id": c["Y"]["id"]}, t)
+    assert pay() == (6, 4, 0)
+    add("B")
+    assert pay() == (6, 5, 0) and "B" in works() and len(fake.charged) == charged
+    # the bank wants to know: the place comes after the player agreed there
+    add("C"), add("D")
+    assert pay() == (6, 6, 1)
+    fake.asks.set()
+    offer = more()[1]
+    url = more(cities=7, at=offer["at"])[1]["url"]
+    assert pay() == (6, 6, 1)
+    urllib.request.urlopen(url)
+    fake.asks.clear()
+    assert pay() == (7, 7, 0) and fake.charged[-1] == offer["now"] == 400
+    # direct debit
+    add("E")
+    fake.debit.set()
+    offer = more()[1]
+    assert more(cities=8, at=offer["at"])[1]["pay"]["places"] == 8
+    fake.debit.clear()
+    # Stripe is down when a city goes: the city goes, the renewal follows later
+    fake.down.set()
+    assert post("/city/delete", {"id": c["X"]["id"]}, t)[0] == 200
+    fake.down.clear()
+    assert pay() == (8, 7, 0)
+    fake.renew(s)
+    assert pay() == (7, 7, 0)
+    # the last one keeps a place, so that there is something to renew
+    for x in post("/me", token=t)[1]["cities"]:
+        post("/city/delete", {"id": x["id"]}, t)
+    assert pay() == (7, 1, 0)
+    fake.renew(s)
+    assert pay() == (1, 1, 0) and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200
+
+
 def chat(text, number=77, secret=None, kind="private", lang=None):
     """Somebody sends the bot on Telegram a message."""
     req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "from": {"language_code": lang}, "text": text}}).encode(), {
@@ -202,6 +312,7 @@ def chat(text, number=77, secret=None, kind="private", lang=None):
 
 def warning_test():
     """Warnings on Telegram: one for each problem."""
+    global address
     fake, sent = fake_telegram, fake_telegram.messages
     t = post("/register", {"name": "Warned", "pass": "a" * 64})[1]["token"]
     sql("UPDATE account SET admin = 1 WHERE name_key = 'warned'")  # no subscription needed
@@ -274,6 +385,7 @@ def warning_test():
     # no subscription: the bot does nothing, so silence is no problem
     status(), sql("UPDATE account SET admin = 0 WHERE name_key = 'warned'"), old(), cron()
     assert len(new()) == 1
+    address = "10.0.0.5"  # too many calls for one place
     # special events: one message each, per city; those of a whole day once, without a sound
     chat("/start " + post("/telegram/start", token=t)[1]["code"])
     event = lambda name, city="Farm", key=key: post("/bot/event", {"event": name, "city": city}, key, origin="")
@@ -293,6 +405,8 @@ def warning_test():
     assert post("/telegram/events", {"events": 1}, t)[0] == 400 and post("/telegram/events", {"events": False}, t)[1]["events"] is False
     event("doom_arena")
     assert len(new()) == 5
+    post("/telegram/events", {"events": True}, t), event("world_battle"), event("world_battle", "Second"), event("triangle_war")
+    assert new()[5:] == ["📣 Today in the game: World Battle.", "📣 Triangle War has started in your city Farm."], new()
     # by hand: anything gets an answer, the code works without /start; guessing is stopped
     post("/telegram/stop", token=t)
     chat("hello", 55), chat("/start", 55)
@@ -323,8 +437,8 @@ def sql(q):
     subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--command", q], cwd=ROOT / "service", check=True, capture_output=True)
 
 
-def kv(key, value):
-    subprocess.run([*WRANGLER, "kv", "key", "put", key, value, "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+def kv(key, value, path=None):
+    subprocess.run([*WRANGLER, "kv", "key", "put", key, *([value] if path is None else ["--path", str(path)]), "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 
 
 def page_test(p):
@@ -344,7 +458,12 @@ def page_test(p):
 
     page.goto(PAGE)
     expect(page.locator("#enter")).to_be_visible()
+    expect(page.locator("#get")).to_be_hidden()
     shot("1-login")
+    page.route("**/setup", lambda r: r.fulfill(json={"version": "1.0.0", "size": 104857600}))
+    page.reload()
+    expect(page.locator("#get")).to_contain_text("Version 1.0.0, 105 MB")
+    shot("1-login-download")
     page.click('[data-mode="register"]')
     page.fill("#user", "Tester")
     page.fill("#pass", "a long password")
@@ -413,17 +532,40 @@ def page_test(p):
     assert [c["name"] for c in got] == ["Alfa", "Bravo"]
     # no subscription yet: the bot does nothing here
     assert [(c["paid"], c["paused"], "config" in c) for c in got] == [(False, -1, False)] * 2
+    expect(page.locator("#prices-rows tr")).to_have_text(["1 to 4€10€50", "5 to 9€8€40", "10 or more€7.50€37.50"])
     page.fill("#city-nation", "125")
-    page.click("text=€10 every month")
+    page.click("text=€20 every month")
     page.click("#ask-no")  # not saved yet
     page.fill("#city-nation", "123")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
     shot("7-subscribe")
-    page.click("text=€10 every month")
-    expect(page.locator("#plan-text")).to_contain_text("renews on")
+    page.click("text=€20 every month")
+    expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 2.")
+    expect(page.locator("#prices")).to_be_hidden()
     assert page.url == PAGE + "/"
     shot("8-subscribed")
+    # a third city: nothing happens there until it is paid for
+    page.click("#cities .add")
+    page.fill("#city-name", "Third")
+    page.fill("#city-nation", "123")
+    page.click("#save")
+    expect(page.locator("#say")).to_contain_text("not paid for yet")
+    expect(page.locator("#plan-more")).to_contain_text("not paid for: Third.")
+    expect(page.locator("#cities [aria-current]")).to_contain_text("not paid")
+    shot("8-third-city")
+    page.click("text=Pay for these cities")
+    expect(page.locator("#ask-text")).to_contain_text("Pay €10 now for the time until")
+    expect(page.locator("#ask-text")).to_contain_text("costs €30 for 3 cities")
+    if SHOTS:
+        page.screenshot(path=SHOTS / "8-price.png")
+    page.click("#ask-yes")
+    expect(page.locator("#plan-more")).to_be_hidden()
+    expect(page.locator("#plan-text")).to_contain_text("for €30. Cities paid for: 3.")
+    page.click("#remove")
+    expect(page.locator("#ask-text")).to_contain_text("You get no money back")
+    page.click("#ask-yes")
+    expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 3.")
     page.click("text=Cancel subscription")
     page.click("#ask-yes")
     expect(page.locator("#plan-text")).to_contain_text("ends on")
@@ -516,7 +658,7 @@ def page_test(p):
     sql("UPDATE account SET admin = 1 WHERE name_key = 'tester'")
     page.reload()
     expect(page.locator("#plan-text")).to_contain_text("Your account is free")
-    expect(page.locator("#plan-text")).to_contain_text("€10 every month or €50 every 6 months")
+    expect(page.locator("#prices")).to_contain_text("€7.50")
     expect(page.locator("#plan-buttons button")).to_have_count(0)
     shot("11-free")
     sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
@@ -609,10 +751,12 @@ try:
     service_test()
     address = "10.0.0.3"
     link_test()
+    setup_test()
     address = "10.0.0.4"
     warning_test()
     address = "10.0.0.2"
     pay_test()
+    places_test()
     tries_test()
     print("All good")
 except BaseException:

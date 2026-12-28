@@ -17,6 +17,36 @@ def register(page):
     page.wait_for_selector('#plan:visible')
 
 
+def add(page, name):
+    page.click('#cities .add')
+    page.fill('#city-name', name); page.fill('#city-nation', '1'); page.click('#save')
+    page.wait_for_function('n => document.querySelector("#cities [aria-current]")?.textContent.includes(n)', arg=name)
+
+
+def more(page):
+    """Pays for the cities without a place; gives the price that was shown."""
+    page.click('text=Pay for these cities')
+    page.wait_for_selector('#ask-yes:visible')
+    price = page.inner_text('#ask-yes')
+    print('Asks:', page.inner_text('#ask-text'))
+    page.click('#ask-yes')
+    try:
+        page.wait_for_selector('#plan-more', state='hidden')
+    except Exception:
+        print('Not paid. Said:', page.inner_text('#plan-error'), '| now at', page.url.split('?')[0][:40])
+        raise SystemExit(1)
+    return price
+
+
+def invoices(page):
+    page.click('text=Card and invoices')
+    page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
+    page.wait_for_timeout(5000)
+    text = page.inner_text('body')
+    print('Amounts on the page with the invoices:', re.findall(r'€\s?[\d.,]+', text))
+    return text.lower()
+
+
 def frame(page, selector):
     """The frame of the payment page that holds this field."""
     for _ in range(60):
@@ -81,28 +111,38 @@ def days(text):
 
 
 def by_card(page):
-    checkout(page, 'every 6 months')
+    add(page, 'One'); add(page, 'Two')
+    checkout(page, '€100 every 6 months')
     page.goto(SITE); page.wait_for_selector('#plan:visible')
-    checkout(page, 'every month')
+    checkout(page, '€20 every month')
     pay(page)
     assert 26 <= days(plan(page, 'renews on')) <= 31
     page.click('text=Cancel subscription'); page.click('#ask-yes')
     assert 26 <= days(plan(page, 'ends on')) <= 31
     page.click('text=Keep my subscription')
     plan(page, 'renews on')
-    page.click('text=Card and invoices')
-    page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
-    print('The page with the card and invoices opens.')
+    add(page, 'Three')
+    assert more(page) in ('Pay €10', 'Pay €9.99')
+    plan(page, '€30. Cities paid for: 3')
+    page.click('#remove'); page.click('#ask-yes')
+    plan(page, '€20. Cities paid for: 3')  # no money back, the place stays
+    add(page, 'Four'); plan(page, '€30. Cities paid for: 3')
+    page.click('#remove'); page.click('#ask-yes'); plan(page, '€20. Cities paid for: 3')
+    add(page, 'Five'); add(page, 'Six')
+    assert more(page) in ('Pay €10', 'Pay €9.99')  # one more than was paid for, not two
+    plan(page, '€40. Cities paid for: 4')
+    invoices(page)
 
 
 def by_bancontact(page):
-    checkout(page, 'every month')
+    add(page, 'One')
+    checkout(page, '€10 every month')
     pay(page, 'bancontact')
     assert 26 <= days(plan(page, 'renews on')) <= 31
-    page.click('text=Card and invoices')
-    page.wait_for_url(re.compile(r'https://billing\.stripe\.com/.*'), timeout=45000)
-    page.wait_for_timeout(4000)
-    text = page.inner_text('body').lower()
+    add(page, 'Two')
+    more(page)
+    plan(page, '€20. Cities paid for: 2')
+    text = invoices(page)
     print('Kept for the renewals:', [w for w in ('sepa', 'iban', 'bancontact', 'visa') if w in text])
 
 

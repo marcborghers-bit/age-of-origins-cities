@@ -32,8 +32,11 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 
 ## Payments
 
-`service/pay.js` sells subscriptions through Stripe: €10 every month or €50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
+`service/pay.js` sells subscriptions through Stripe: a price per city, every month or every 6 months, that goes down from 5 and from 10 cities for all cities of the player (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets cities that are not paid for as paused. Admins do not pay.
 
+- **A city more:** the page asks first, with the price for the rest of the period; the bot starts there after the payment.
+- **A city less:** no money back. The place stays paid until the renewal and can be used for another city; the renewal costs less.
+- **Changing a price:** a change in `PLANS` makes a new price at Stripe. Subscriptions that run keep the old one, but the page would show the new amounts, so move them first.
 - **On:** store a Stripe test key as the secret `STRIPE_KEY` of the Worker (Cloudflare dashboard: aoo-cities > Settings > Variables and Secrets, type Secret). Never put a key in this repository. Without the key nobody has to pay.
 - **Only test mode:** `pays` refuses live keys. Before going live, change that, replace the test text on the page (`plan-test`), and empty the test data: `UPDATE account SET customer = NULL, sub = '{}', checked = 0;`
 - The price, the product and the settings of Stripe's card page are made by themselves the first time.
@@ -48,6 +51,10 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 A bot also reports when a special event starts in the game (`POST /bot/event`, `EVENTS` in `service/telegram.js`): one message per event and city, or per day for the events of a whole day, which come without a sound. Players can switch those off.
 
 - **On:** make a bot with @BotFather on Telegram and store its token as the secret `TELEGRAM_TOKEN` of the Worker (type Secret). Never put it in this repository. Without it the page does not offer warnings. The webhook is set each time a player connects.
+
+## The program for Windows
+
+`GET /download` gives the installer of the bot, without a login, and the page shows a button for it. It comes from the KV namespace `RELEASES`: the pieces `setup:<version>:0` and on (at most 25 MiB each), then `setup` = `{version, sha256, size, parts}`. Without `setup` there is no button and `/download` gives 404. The build of the bot, in its own repository, publishes it.
 
 ## Languages
 
