@@ -2,6 +2,7 @@
 
 Usage: python3 tests/test_app.py [folder for screenshots]
 """
+import http.client
 import json
 import os
 import shutil
@@ -133,6 +134,35 @@ def link_test():
     assert post("/link", {"code": "CCCC-1111", "allow": True}, t)[0] == 410 and claim("c")[0] == 410
     assert post("/me", token=t)[1]["computers"] == 1 and post("/unlink", token=t)[0] == 200
     assert bot(got["key"])[0] == 401 and bot(by_hand)[0] == 200
+
+
+def setup_test():
+    """The program for Windows, in pieces: anybody can download it once it is published."""
+    def get(path):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SERVICE + path, headers={"CF-Connecting-IP": address})) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+        except http.client.IncompleteRead as e:
+            return "broken", e.partial, {}
+    pieces = [os.urandom(3_000_000), os.urandom(2_000_000), b"end"]
+    whole = b"".join(pieces)
+    for i, piece in enumerate(pieces):
+        path = Path(STATE) / "piece"
+        path.write_bytes(piece)
+        kv(f"setup:1.0.0:{i}", None, path)
+    assert get("/setup")[:2] == (200, b"{}") and get("/download")[0] == 404
+    kv("setup", json.dumps({"version": "1.0.0", "sha256": "x", "size": len(whole), "parts": 3}))
+    assert json.loads(get("/setup")[1]) == {"version": "1.0.0", "size": len(whole)}
+    code, data, head = get("/download")
+    assert code == 200 and data == whole and head["Content-Length"] == str(len(whole)) and "CityWatch-Setup.exe" in head["Content-Disposition"]
+    assert post("/download", origin=None)[0] == 403 and post("/setup")[0] == 404
+    kv("setup", json.dumps({"version": "1.0.0", "sha256": "x", "size": len(whole) + 9, "parts": 4}))
+    code, data, head = get("/download")
+    assert code == "broken", (code, len(data), data[:80])  # a piece is missing: never looks complete
+    kv("setup", json.dumps({"version": "2.0.0", "sha256": "x", "size": 5, "parts": 1}))
+    assert get("/download")[0] == 404
 
 
 def pay_test():
@@ -304,8 +334,8 @@ def sql(q):
     subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--command", q], cwd=ROOT / "service", check=True, capture_output=True)
 
 
-def kv(key, value):
-    subprocess.run([*WRANGLER, "kv", "key", "put", key, value, "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
+def kv(key, value, path=None):
+    subprocess.run([*WRANGLER, "kv", "key", "put", key, *([value] if path is None else ["--path", str(path)]), "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 
 
 def page_test(p):
@@ -588,6 +618,7 @@ try:
     service_test()
     address = "10.0.0.3"
     link_test()
+    setup_test()
     address = "10.0.0.4"
     warning_test()
     address = "10.0.0.2"

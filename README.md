@@ -47,6 +47,10 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 
 - **On:** make a bot with @BotFather on Telegram and store its token as the secret `TELEGRAM_TOKEN` of the Worker (type Secret). Never put it in this repository. Without it the page does not offer warnings. The webhook is set each time a player connects.
 
+## The program for Windows
+
+`GET /download` gives the installer of the bot, without a login, and the page shows a button for it. It comes from the KV namespace `RELEASES`: the pieces `setup:<version>:0` and on (at most 25 MiB each), then `setup` = `{version, sha256, size, parts}`. Without `setup` there is no button and `/download` gives 404. The build of the bot, in its own repository, publishes it.
+
 ## Languages
 
 English, German, French, Dutch, Italian and Spanish. The page starts in the language of the browser; the choice is kept with the account and is also used for Telegram and the payment page. `public/words.js` has the texts of the page with the English one as key, `service/words.js` those on Telegram. Names from the game stay English, because the bot needs the game in English. `node tests/words.mjs` tells what is missing.

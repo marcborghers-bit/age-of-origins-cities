@@ -210,6 +210,22 @@ async function download(env, key) {
   return new Response(file, { headers: { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' } });
 }
 
+// The program for a new player, in KV: `setup` = {version, sha256, size, parts} and the pieces `setup:<version>:0` and on,
+// because one value holds at most 25 MiB. Without `setup` nothing is offered. No login needed.
+const setup = env => env.RELEASES.get('setup', 'json');
+async function installer(env) {
+  const now = await setup(env);
+  const part = i => env.RELEASES.get(`setup:${now.version}:${i}`, { type: 'stream', cacheTtl: 86400 }); // a piece never changes
+  const first = now && await part(0);
+  if (!first) throw new Fail(404, 'path');
+  const { readable, writable } = new FixedLengthStream(now.size);
+  (async () => {
+    for (let i = 0; i < now.parts; i++) await (i ? await part(i) : first).pipeTo(writable, { preventClose: true });
+    await writable.close();
+  })().catch(e => { console.error(e); return writable.abort(e) }).catch(() => { }); // the browser then says that the download failed
+  return new Response(readable, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="CityWatch-Setup.exe"', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async scheduled(event, env) { await silence(env) },
   async fetch(req, env) {
@@ -217,8 +233,15 @@ export default {
     const { pathname, origin } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
     const isBot = pathname.startsWith('/bot/'), head = { 'Cache-Control': 'no-store' };
     if (pathname === '/bot/telegram' && req.method === 'POST') return hook(env, req);
-    if (!isBot && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
+    const free = req.method === 'GET' && { '/setup': 1, '/download': 1 }[pathname];
+    if (!isBot && !free && req.headers.get('Origin') !== origin) return new Response(null, { status: 403 });
     try {
+      if (free) {
+        if (!(await env.CALLS.limit({ key: ip })).success) throw new Fail(429, 'busy');
+        if (pathname === '/download') return await installer(env);
+        const now = await setup(env);
+        return Response.json(now ? { version: now.version, size: now.size } : {}, { headers: head });
+      }
       const open = Object.hasOwn(OPEN, pathname) && OPEN[pathname], link = Object.hasOwn(BOT, pathname) && BOT[pathname], path = Object.hasOwn(PATHS, pathname) && PATHS[pathname];
       const read = { '/bot/cities': bot, '/bot/version': version }, file = pathname === '/bot/download';
       if (req.method !== (file ? 'GET' : 'POST') || !(file || Object.hasOwn(read, pathname) || link || open || path)) throw new Fail(404, 'path');
