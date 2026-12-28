@@ -1,8 +1,8 @@
 // Subscriptions through Stripe. Stripe keeps the truth; the account holds a copy that is
 // read again when somebody opens the page and, for the bot, once an hour. No webhook needed.
 //
-// A player pays for a number of places, one per city; the cities that were added first have them.
-// The quantity at Stripe is what the next renewal will cost. A city that goes lowers it without money
+// A player chooses the cities to pay for and pays for that number of places; the cities that were chosen first have them.
+// The quantity at Stripe is what the next renewal will cost. A city that goes, or is not chosen any more, lowers it without money
 // back: its place stays paid until the renewal, noted in the metadata of the subscription as
 // {places, until}. A city too many gets a place only after the player agrees to the price ('/pay/more').
 import { PLANS } from '../public/schema.js';
@@ -41,7 +41,7 @@ async function running(env, customer) {
   return all;
 }
 
-const count = async (env, a) => (await env.DB.prepare('SELECT count(*) AS n FROM city WHERE account = ?').bind(a.id).first()).n;
+const count = async (env, a) => (await env.DB.prepare('SELECT count(*) AS n FROM city WHERE account = ? AND chosen > 0').bind(a.id).first()).n;
 const item = s => s.items.data[0];
 function places(s) { // paid for in this period
   const { quantity, current_period_end } = item(s), kept = s.metadata;
@@ -68,15 +68,16 @@ export function paid(a) {
   const s = JSON.parse(a.sub);
   return !!a.admin || (s.until ?? 0) + (s.ending ? 0 : GRACE) > Date.now() / 1000;
 }
-// is the city that was added as number nth (from 1) paid for?
-export const covers = (a, nth) => !!a.admin || paid(a) && nth <= JSON.parse(a.sub).places;
-// for the page: null = payments are off; unpaid = cities without a place
+// is this city paid for? {chosen, nth}, see NTH
+export const covers = (a, c) => !!a.admin || c.chosen > 0 && paid(a) && c.nth <= JSON.parse(a.sub).places;
+export const NTH = 'row_number() OVER (PARTITION BY account, chosen > 0 ORDER BY chosen, city.rowid) AS nth'; // chosen as number so many, from 1
+// for the page: null = payments are off; unpaid = cities that were chosen but have no place
 export async function state(env, a, fresh) {
   if (!pays(env)) return null;
   if (a.admin) return { free: true };
   if (a.customer && (fresh || a.checked < Date.now() - 6e4)) await sync(env, a).catch(() => { }); // else the last copy
-  const { results } = await env.DB.prepare('SELECT id FROM city WHERE account = ? ORDER BY rowid').bind(a.id).all();
-  return { until: 0, ending: false, late: false, places: 0, ...JSON.parse(a.sub), on: paid(a), unpaid: results.filter((c, i) => !covers(a, i + 1)).map(c => c.id) };
+  const { results } = await env.DB.prepare(`SELECT id, chosen, ${NTH} FROM city WHERE account = ? AND chosen > 0`).bind(a.id).all();
+  return { until: 0, ending: false, late: false, places: 0, ...JSON.parse(a.sub), on: paid(a), unpaid: results.filter(c => !covers(a, c)).map(c => c.id) };
 }
 // for the bot: ask again about the accounts that were not looked at for an hour, a few at a time
 export async function refresh(env, accounts) {
@@ -115,7 +116,7 @@ export const PAY = {
       .catch(e => { if (e.refused) return stripe(env, 'POST', '/checkout/sessions', session); throw e });
     return { url: s.url };
   },
-  // places for all cities, for the rest of this period: first asks the price, {cities, at} then agrees to it
+  // places for all chosen cities, for the rest of this period: first asks the price, {cities, at} then agrees to it
   async '/pay/more'(env, b, me) {
     if (!pays(env) || !me.customer) throw new Fail(400, 'plan');
     const s = (await sync(env, me)).find(good), cities = await count(env, me), time = Math.floor(Date.now() / 1000);

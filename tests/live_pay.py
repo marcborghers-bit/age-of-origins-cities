@@ -146,6 +146,10 @@ def by_card(page):
     page.click('text=Keep my subscription')
     plan(page, 'renews on')
     add(page, 'Three')
+    page.click('[data-tab=Purchase]')
+    three = page.locator('#choose').get_by_label('Three')
+    three.click(); page.wait_for_selector('#plan-more', state='hidden')  # not this one
+    three.click(); page.wait_for_selector('#plan-more:visible')
     assert more(page) in ('Pay €10', 'Pay €9.99')
     plan(page, '€30. Cities paid for: 3')
     page.click('[data-tab="City details"]'); page.click('#remove'); page.click('#ask-yes')

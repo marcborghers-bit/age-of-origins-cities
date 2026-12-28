@@ -3,7 +3,7 @@
 import { LOGINS, clean, problems } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
 import { WORDS } from './words.js';
-import { Fail, PAY, covers, paid, pays, refresh, state, stopAll } from './pay.js';
+import { Fail, NTH, PAY, covers, paid, pays, refresh, state, stopAll } from './pay.js';
 import { TELEGRAM, event, hook, silence, status, state as warnings } from './telegram.js';
 
 const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100, MAX_PAUSE = 43200, MAX_COMPUTERS = 10; // days a login lasts, cities per account, new accounts per day, minutes, linked computers per account
@@ -34,7 +34,7 @@ async function find(env, name, pass) {
   return a;
 }
 const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated, login: { kind: c.login_kind, name: c.login_name },
-  paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused });
+  paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0 });
 
 // without a login
 const OPEN = {
@@ -87,7 +87,7 @@ const PATHS = {
     if (twin) throw new Fail(409, 'twin');
     const q = b.id
       ? env.DB.prepare('UPDATE city SET name = ?3, name_key = ?4, nation = ?5, config = ?6, updated = ?7, login_kind = ?8, login_name = ?9 WHERE id = ?1 AND account = ?2 RETURNING *')
-      : env.DB.prepare(`INSERT INTO city (id, account, name, name_key, nation, config, updated, login_kind, login_name) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+      : env.DB.prepare(`INSERT INTO city (id, account, name, name_key, nation, config, updated, login_kind, login_name, chosen) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ${Date.now()}
           WHERE (SELECT count(*) FROM city WHERE account = ?2) < ${MAX_CITIES} RETURNING *`);
     const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(config), t, kind, login).first();
     if (!r) throw b.id ? new Fail(404, 'gone') : new Fail(409, 'full');
@@ -101,6 +101,14 @@ const PATHS = {
       .bind(m === null ? -1 : m && Math.floor(Date.now() / 1000) + m * 60, String(b.id), me.id).first();
     if (!r) throw new Fail(404, 'gone');
     return show(r);
+  },
+  // pay for this city or not; a city that is not chosen gives its place to another one
+  async '/city/choose'(env, b, me) {
+    if (typeof b.chosen !== 'boolean') throw new Fail(400, 'chosen');
+    const r = await env.DB.prepare('UPDATE city SET chosen = CASE WHEN ?1 = 0 THEN 0 WHEN chosen > 0 THEN chosen ELSE ?1 END WHERE id = ?2 AND account = ?3')
+      .bind(b.chosen ? Date.now() : 0, String(b.id), me.id).run();
+    if (!r.meta.changes) throw new Fail(404, 'gone');
+    return { pay: await state(env, me, true) };
   },
   async '/city/delete'(env, b, me) {
     await env.DB.prepare('DELETE FROM city WHERE id = ? AND account = ?').bind(String(b.id), me.id).run();
@@ -179,7 +187,7 @@ async function keyOwner(env, key) {
 // A city that is not paid for is paused and its settings stay here; paid tells why.
 async function bot(env, key) {
   const a = await keyOwner(env, key);
-  const { results } = await env.DB.prepare(`SELECT c.*, a.name AS owner, row_number() OVER (PARTITION BY c.account ORDER BY c.rowid) AS nth FROM city c JOIN account a ON a.id = c.account
+  const { results } = await env.DB.prepare(`SELECT c.*, a.name AS owner FROM (SELECT *, ${NTH} FROM city) c JOIN account a ON a.id = c.account
     WHERE ?1 = 1 OR c.account = ?2 ORDER BY c.name_key, c.nation`).bind(a.admin, a.id).all();
   let ok = () => true;
   if (pays(env)) {
@@ -187,7 +195,7 @@ async function bot(env, key) {
       WHERE (?1 = 1 OR id = ?2) AND EXISTS (SELECT 1 FROM city WHERE account = a.id)`).bind(a.admin, a.id).all();
     await refresh(env, accounts);
     const of = new Map(accounts.map(x => [x.id, x]));
-    ok = c => covers(of.get(c.account), c.nth);
+    ok = c => covers(of.get(c.account), c);
   }
   return { account: a.name, lang: a.lang, all: !!a.admin, cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
 }

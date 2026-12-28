@@ -121,10 +121,13 @@ function plan() {
   $('plan-error').textContent = ''; $('plan-free').hidden = !free;
   due();
   if (!p) return;
-  const missing = me.cities.filter(c => p.places && p.unpaid.includes(c.id)), cities = Math.max(1, me.cities.length);
+  const missing = me.cities.filter(c => p.places && p.unpaid.includes(c.id)), chosen = me.cities.filter(c => c.chosen).length, cities = Math.max(1, chosen);
   $('prices').hidden = p.late || !!p.until; $('plan-more').hidden = !missing.length;
   $('prices-rows').replaceChildren(...PLANS.month.tiers.map(([most], i, all) => el('tr', {}, el('th', { scope: 'row' }, most === Infinity ? t('{0} or more', all[i - 1][0] + 1) : t('{0} to {1}', i ? all[i - 1][0] + 1 : 1, most)),
     ...Object.values(PLANS).map(({ tiers }) => el('td', {}, euro(tiers[i][1]))))));
+  $('choose').hidden = !me.cities.length;
+  $('choose-list').replaceChildren(...me.cities.map(c => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: c.chosen, disabled: free, onchange: e => pick(c, e.target.checked) }),
+    el('span', {}, c.name, el('small', {}, t(works(c) || !p.until ? 'Nation #{0}' : 'Nation #{0}, not paid', c.nation))))));
   const date = new Date(p.until * 1000).toLocaleDateString(locale(), { dateStyle: 'long' });
   $('plan-text').textContent = p.late ? t('Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.')
     : p.until ? (p.ending ? t('Your subscription ends on {0}. You will not be charged again.', date) : t('Your subscription renews on {0} for {1}.', date, euro(total(p.plan, p.next)))) + ' ' + t('Cities paid for: {0}.', p.places)
@@ -136,8 +139,19 @@ function plan() {
   const card = b('Card and invoices', () => away('/pay/card'), p.late);
   $('plan-more').replaceChildren(t('The bot does nothing yet in these cities, because they are not paid for: {0}.', missing.map(c => c.name).join(', ')), ' ', b('Pay for these cities', () => more(p, date), true));
   $('plan-buttons').replaceChildren(...p.late ? [card, stop] : p.ending ? [b('Keep my subscription', async () => { me.pay = await call('/pay/stop', { stop: false }) }, true), card]
-    : p.until ? [stop, card] : [el('p', {}, t('Number of cities you pay for now: {0}', cities)), ...Object.entries(PLANS).map(([key, { months }]) =>
+    : p.until ? [stop, card] : me.cities.length && !chosen ? [el('p', {}, t('Choose at least one city.'))] : [el('p', {}, t('Number of cities you pay for now: {0}', cities)), ...Object.entries(PLANS).map(([key, { months }]) =>
       b(t(months === 1 ? '{0} every month' : '{0} every {1} months', euro(total(key, cities)), months), () => away('/pay', { plan: key }), true))]);
+}
+const works = c => !me.pay || me.pay.free || c.chosen && !me.pay.unpaid.includes(c.id); // does the bot work on this city, as far as paying goes?
+async function pick(c, chosen) { // works at once
+  const p = me.pay;
+  await paying(async () => {
+    if (!chosen && p.until && works(c) && !await ask([t('Stop paying for {0}? The bot stops there.', c.name), t('You get no money back. The place stays paid until {0}, also for another city.',
+      new Date(p.until * 1000).toLocaleDateString(locale(), { dateStyle: 'long' }))].join(' '), t('Stop paying'))) return;
+    me.pay = (await call('/city/choose', { id: c.id, chosen })).pay;
+    c.chosen = chosen; if (city.id === c.id) city.chosen = chosen;
+  });
+  if (me) list();
 }
 function due() { // above the city, as long as something has to be paid
   const p = me?.pay, missing = p?.places ? me.cities.filter(c => p.unpaid.includes(c.id)) : [];
@@ -162,7 +176,7 @@ async function away(path, body) {
   dirty = false; location.href = url;
 }
 async function paying(run) {
-  const all = [...$('plan').querySelectorAll('button')];
+  const all = [...$('plan').querySelectorAll('button, input')];
   all.forEach(b => b.disabled = true); $('plan-error').textContent = '';
   try { await run(); if (me) plan() } catch (err) { if (me) { plan(); $('plan-error').textContent = message(err) } }
 }
@@ -184,7 +198,7 @@ function open(c, stay = false) { // stay: on the tab with the details
   list(); show(c ? tab === DETAILS && !stay ? OVERVIEW : tab : DETAILS); // a new city needs its name first
 }
 function list() {
-  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(me.pay?.places && me.pay.unpaid.includes(c.id) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
+  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(!works(c) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
     button(!city.id, () => city.id ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
   $('cities').lastChild.classList.add('add');
 }
@@ -243,9 +257,10 @@ $('remove').onclick = async () => {
 /* ---- pause: works at once, without Save ---- */
 const paused = c => c.paused === -1 || c.paused * 1000 > Date.now();
 function pause() {
-  const on = !!city.id && paused(city), end = new Date(city.paused * 1000), today = end.toDateString() === new Date().toDateString();
+  const buy = !!city.id && !works(city), on = buy || !!city.id && paused(city), end = new Date(city.paused * 1000), today = end.toDateString() === new Date().toDateString();
   $('pause').hidden = !city.id || tab !== OVERVIEW; $('pause').classList.toggle('on', on); $('pause-on').checked = on; $('pause-time').hidden = on;
-  $('pause-text').textContent = !on ? t('Leave the time empty to pause until you switch the bot on again.')
+  $('pause-on').disabled = buy; $('pause-buy').hidden = !buy; // not paid: the switch only shows it
+  $('pause-text').textContent = buy ? t('There is no payment for this city, so the bot does nothing here.') : !on ? t('Leave the time empty to pause until you switch the bot on again.')
     : (city.paused === -1 ? t('Paused until you switch the bot on again.') : t('Paused until {0}.', end.toLocaleString(locale(), { ...(!today && { dateStyle: 'medium' }), timeStyle: 'short' })))
       + ' ' + t('The bot does nothing here, also no Peace Shield. It notices a change within about 10 minutes.');
 }
@@ -263,6 +278,7 @@ $('pause-on').onchange = async () => {
   if (me) { pause(); list() }
 };
 $('pause-time').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('pause-on').click() } }; // not Save
+$('pause-buy').onclick = () => show(PURCHASE);
 setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused = 0; pause(); list() } }, 5000); // the time is up
 
 /* ---- the form, drawn from schema.js ---- */

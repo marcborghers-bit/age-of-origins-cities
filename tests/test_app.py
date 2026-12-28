@@ -297,6 +297,20 @@ def places_test():
     assert pay() == (8, 7, 0)
     fake.renew(s)
     assert pay() == (7, 7, 0)
+    # not chosen: the bot stops there, the place is free for another one, and choosing it again does not push out a city
+    choose = lambda x, yes: post("/city/choose", {"id": x["id"], "chosen": yes}, t)
+    names = works()
+    first, new = c["W"], add("New")
+    assert pay() == (7, 7, 1) and works() == names
+    assert choose(first, False)[1]["pay"]["unpaid"] == [] and works() == names - {"W"} | {"New"}
+    assert choose(first, True)[1]["pay"]["unpaid"] == [first["id"]] and works() == names - {"W"} | {"New"}
+    assert choose(first, True)[0] == 200 and pay() == (7, 7, 1)
+    assert more()[1]["cities"] == 8
+    choose(first, False), choose(new, False)
+    assert pay() == (7, 6, 0) and works() == names - {"W"}
+    assert not next(x for x in post("/me", token=t)[1]["cities"] if x["name"] == "W")["chosen"]
+    other = post("/register", {"name": "Stranger", "pass": "a" * 64})[1]["token"]
+    assert post("/city/choose", {"id": first["id"], "chosen": True}, other)[1] == {"error": "gone"} and choose(first, 1)[1] == {"error": "chosen"}
     # the last one keeps a place, so that there is something to renew
     for x in post("/me", token=t)[1]["cities"]:
         post("/city/delete", {"id": x["id"]}, t)
@@ -581,6 +595,16 @@ def page_test(p):
     shot("7-due")
     section("Purchase")
     shot("7-subscribe")
+    # which cities to pay for
+    pick = lambda who: page.locator("#choose").get_by_label(who)
+    pick("Alfa").click()
+    expect(page.locator("#plan-buttons button").first).to_have_text("€10 every month")
+    pick("Bravo").click()
+    expect(page.locator("#plan-buttons")).to_have_text("Choose at least one city.")
+    pick("Alfa").click()
+    pick("Bravo").click()
+    expect(pick("Bravo")).to_be_checked()
+    expect(page.locator("#plan-buttons button").first).to_have_text("€20 every month")
     page.click("text=€20 every month")
     expect(page.locator("#plan")).to_be_visible()  # back on the same tab
     expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 2.")
@@ -604,6 +628,32 @@ def page_test(p):
     expect(page.locator("#ask-text")).to_contain_text("costs €30 for 3 cities")
     if SHOTS:
         page.screenshot(path=SHOTS / "8-price.png")
+    page.click("#ask-no")
+    # not for the third one after all: nothing to pay, and there the pause switch is on and stuck
+    pick("Third").click()
+    expect(page.locator("#plan-more")).to_be_hidden()
+    expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 2.")
+    section("Overview")
+    expect(page.locator("#due")).to_be_hidden()
+    expect(page.locator("#pause-on")).to_be_checked()
+    expect(page.locator("#pause-on")).to_be_disabled()
+    expect(page.locator("#pause-text")).to_contain_text("no payment for this city")
+    shot("8-not-chosen")
+    page.click("#pause-buy")
+    # another city instead of the first
+    pick("Alfa").click()
+    expect(page.locator("#ask-text")).to_contain_text("Stop paying for Alfa?")
+    page.click("#ask-no")
+    expect(pick("Alfa")).to_be_checked()
+    pick("Alfa").click()
+    page.click("#ask-yes")
+    expect(page.locator("#plan-text")).to_contain_text("for €10. Cities paid for: 2.")
+    pick("Third").click()
+    expect(page.locator("#plan-text")).to_contain_text("for €20. Cities paid for: 2.")
+    assert [c["paid"] for c in post("/bot/cities", token=key, origin="")[1]["cities"]] == [False, True, True]
+    shot("8-chosen")
+    pick("Alfa").click()
+    page.click("text=Pay for these cities")
     page.click("#ask-yes")
     expect(page.locator("#plan-more")).to_be_hidden()
     expect(page.locator("#plan-text")).to_contain_text("for €30. Cities paid for: 3.")
@@ -709,7 +759,7 @@ def page_test(p):
     expect(section("Purchase")).to_contain_text("Your account is free")
     expect(page.locator("#prices")).to_contain_text("€7.50")
     expect(page.locator("#plan-buttons button")).to_have_text(["€20 every month", "€100 every 6 months"])
-    assert page.locator("#plan button:enabled:visible").count() == 0
+    assert page.locator("#plan :is(button, input):enabled:visible").count() == 0
     shot("11-free")
     sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
     page.reload()
@@ -740,6 +790,7 @@ def page_test(p):
         other.goto(PAGE)
         expect(other.locator("#enter-go")).to_have_text(title)
         other.close()
+    page.set_extra_http_headers({"CF-Connecting-IP": "10.0.0.6"})  # too many calls for one place
     # in the dark
     page.emulate_media(color_scheme="dark")
     section("Overview")

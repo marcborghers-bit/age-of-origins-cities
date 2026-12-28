@@ -57,6 +57,7 @@
         <div id="pause-time"><span>Pause for</span>
           <label><input id="pause-hours" type="number" inputmode="numeric" min="0" max="720" placeholder="–"> hours</label>
           <label><input id="pause-minutes" type="number" inputmode="numeric" min="0" max="59" placeholder="–"> minutes</label></div>
+        <button type="button" id="pause-buy">Go to Purchase</button>
       </div>
       <div id="panel" role="tabpanel" tabindex="-1"></div>
       <div id="details" role="tabpanel" aria-labelledby="tab-details"><div class="card who">
@@ -76,6 +77,7 @@
           <p class="note">The price is per city and counts for all your cities. Pay 6 months at once and get 1 month free.</p>
           <p class="note">You can add and remove cities later. For a new city you pay only the rest of the period. When you remove one, the price goes down at the next renewal.</p>
         </div>
+        <fieldset id="choose" hidden><legend>Choose the cities to pay for. The bot does nothing in the others.</legend><div id="choose-list"></div></fieldset>
         <p id="plan-more" hidden></p>
         <p id="plan-test" class="note">Test mode: no real money is taken. Pay with card number 4242 4242 4242 4242, any date in the future and any code.</p>
         <div class="adds" id="plan-buttons"></div>
