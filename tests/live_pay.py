@@ -54,6 +54,9 @@ def frame(page, selector):
             if f.locator(selector).count():
                 return f
         page.wait_for_timeout(500)
+    for f in page.frames:
+        print('Frame', f.url.split('?')[0].split('#')[0][:60], '| fields:', f.eval_on_selector_all('input, select, button', 'es => es.map(e => e.id || e.dataset.testid || e.type).slice(0, 30)'))
+    print('Text:', ' / '.join(page.inner_text('body').split('\n'))[:600])
     raise SystemExit('Not on the payment page: ' + selector)
 
 
