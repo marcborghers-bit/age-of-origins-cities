@@ -13,6 +13,7 @@ cards_only = threading.Event()  # set: the account cannot do Bancontact
 asks = threading.Event()  # set: the bank wants the player to agree to a payment
 debit = threading.Event()  # set: paid by direct debit, which cannot wait with a change until the money is there
 refused = threading.Event()  # set: the card is refused
+underway = threading.Event()  # set: the bank is still collecting a direct debit
 charged = []  # cents, for changes in the middle of a period
 
 
@@ -83,7 +84,12 @@ def answer(method, path, p):
                     waiting[m[1]] = (s, cities, p["proration_date"])
                     return {**s, "pending_update": {}, "latest_invoice": {"hosted_invoice_url": f"http://localhost:{PORT}/bank/{m[1]}"}}
                 change(s, cities, p["proration_date"])
+                if debit.is_set():
+                    s["status"], s["latest_invoice"] = "past_due", "in_1"
         return s
+    if path == "/invoice_payments":
+        assert p["invoice"] == "in_1"
+        return {"data": [{"payment": {"payment_intent": {"status": "processing" if underway.is_set() else "requires_payment_method"}}}]}
     if path == "/invoices/create_preview":
         s = subs[p["subscription"]]
         assert p["subscription_details[items][0][id]"] == s["items"]["data"][0]["id"] and p["subscription_details[proration_behavior]"] == "always_invoice"
