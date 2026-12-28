@@ -114,7 +114,13 @@ def pay(page, way='card'):
 
 
 def plan(page, words):
-    page.wait_for_function('w => document.getElementById("plan-text").textContent.includes(w)', arg=words, timeout=30000)
+    try:
+        page.wait_for_function('w => document.getElementById("plan-text").textContent.includes(w)', arg=words, timeout=30000)
+    except Exception:
+        for wait in (0, 40, 60):  # direct debit is slower: does it change by itself?
+            page.wait_for_timeout(wait * 1000); page.goto(SITE); page.wait_for_selector('#plan:visible')
+            print(f'Not "{words}". After {wait} more seconds the app says:', page.inner_text('#plan-text'))
+        raise SystemExit(1)
     text = page.inner_text('#plan-text')
     print('App says:', text)
     return text
