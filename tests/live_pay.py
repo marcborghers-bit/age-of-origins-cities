@@ -56,48 +56,60 @@ def frame(page, selector):
         page.wait_for_timeout(500)
     for f in page.frames:
         print('Frame', f.url.split('?')[0].split('#')[0][:60], '| fields:', f.eval_on_selector_all('input, select, button', 'es => es.map(e => e.id || e.dataset.testid || e.type).slice(0, 30)'))
-    print('Text:', ' / '.join(page.inner_text('body').split('\n'))[:600])
+    print('Text:', ' / '.join(page.inner_text('body').split('\n'))[:300])
     raise SystemExit('Not on the payment page: ' + selector)
+
+
+# Stripe serves two layouts of its payment page: the fields of each
+NUMBER, EMAIL, OWNER = '#payment-numberInput, #cardNumber', '#linkAuthentication-emailInput, #email', '#payment-nameInput, #billingName'
+EXPIRY, CVC, COUNTRY = '#payment-expiryInput, #cardExpiry', '#payment-cvcInput, #cardCvc', '#payment-countryInput, #billingCountry'
+LINK, SUBMIT = '#payment-linkOptInInput, #enableStripePass', '[data-testid=payment-form-submit-button], [data-testid=hosted-payment-submit-button]'
 
 
 def checkout(page, button):
     page.click(f'#plan-buttons >> text={button}')
     page.wait_for_url(re.compile(r'https://checkout\.stripe\.com/.*'), timeout=45000)
-    frame(page, '#payment-numberInput'); page.wait_for_timeout(2000)
-    euro = [f for f in page.frames if f.locator('#currency-eur').count()]  # outside the euro countries Stripe offers another currency too
+    frame(page, NUMBER); page.wait_for_timeout(2000)
+    # outside the euro countries Stripe offers another currency too, and Bancontact only shows in euros
+    euro = [e for f in page.frames for e in [f.locator('#currency-eur').or_(f.get_by_role('button', name=re.compile(r'\bEUR\b'))).first] if e.count()]
     if euro:
-        euro[0].locator('#currency-eur').evaluate('e => e.click()'); page.wait_for_timeout(3000)
-    form = frame(page, '#payment-numberInput').inner_text('body').lower()
-    assert 'City Watch' in page.inner_text('body'), 'another name'
-    print('Seller is called City Watch:', 'city watch' in page.inner_text('[data-testid=business-name]').lower())
-    print(button, '| amount:', page.inner_text('[data-testid=product-summary-total-amount]').split(), '| choice of currency:', bool(euro),
-          '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'link', 'klarna') if w in form])
+        euro[0].evaluate('e => e.click()'); page.wait_for_timeout(4000)
+    form, text = frame(page, NUMBER).inner_text('body').lower(), page.inner_text('body')
+    assert 'City Watch' in text, 'another name'
+    print(button, '| amounts:', re.findall(r'[€$]\s?[\d.,]+', text)[:4], '| choice of currency:', bool(euro),
+          '| offered:', [w for w in ('card', 'bancontact', 'sepa', 'paypal', 'klarna') if re.search(rf'^{w}$', form, re.M)])
+    assert re.search(r'€\s?' + re.search(r'\d+', button)[0] + r'\.00', text), 'another amount'
 
 
 def pay(page, way='card'):
-    f = frame(page, '#payment-numberInput')
+    f = frame(page, NUMBER)
     if way != 'card':
-        f.get_by_text(re.compile(f'^{way}$', re.I)).first.click(); page.wait_for_timeout(2000)
+        button = f.locator(f'[data-testid={way}-accordion-item-button]')
+        if button.count():
+            button.first.evaluate('e => e.click()')
+        else:
+            f.get_by_text(re.compile(f'^{way}$', re.I)).first.click()
+        page.wait_for_timeout(2000)
         print('Fields for', way + ':', f.eval_on_selector_all('input, select', 'es => es.filter(e => e.offsetParent).map(e => e.id)'))
-    values = {'#linkAuthentication-emailInput': 'test@example.com', '#payment-nameInput': 'Test Player'}
+    values = {EMAIL: 'test@example.com', OWNER: 'Test Player'}
     if way == 'card':
-        f.select_option('#payment-countryInput', 'BE')
-        box = f.locator('#payment-linkOptInInput')
-        if box.count() and box.is_checked():
-            box.uncheck(force=True)
-        values |= {'#payment-numberInput': '4242424242424242', '#payment-expiryInput': '1234', '#payment-cvcInput': '123'}
+        f.select_option(COUNTRY, 'BE')
+        box = f.locator(LINK)
+        if box.count() and box.first.is_checked():
+            box.first.uncheck(force=True)
+        values |= {NUMBER: '4242424242424242', EXPIRY: '1234', CVC: '123'}
     for field, value in values.items():
         for x in f.locator(field).all():
-            if x.is_visible():
+            if x.is_visible() and x.is_editable():
                 x.press_sequentially(value, delay=40)
-    f.click('[data-testid=payment-form-submit-button]')
+    f.click(SUBMIT)
     try:
         if way != 'card':  # Stripe's stand-in for the bank
             page.get_by_text(re.compile('authorize test payment', re.I)).first.click(timeout=30000)
         page.wait_for_url(SITE + '/**', timeout=40000)
     except Exception:
         print('Not paid. Now at', page.url.split('?')[0].split('#')[0][:60], '| said:',
-              [t for g in page.frames for t in g.locator('[role=alert], .Error, .p-FieldError').all_inner_texts() if t][:5])
+              [t for g in page.frames for t in g.locator('[role=alert], .Error, .p-FieldError, .FieldError').all_inner_texts() if t][:5])
         raise SystemExit(1)
 
 
