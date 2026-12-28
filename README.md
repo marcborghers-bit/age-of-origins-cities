@@ -32,8 +32,11 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 
 ## Payments
 
-`service/pay.js` sells subscriptions through Stripe: €10 every month or €50 every 6 months (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets the cities of a player without one as paused. Admins do not pay.
+`service/pay.js` sells subscriptions through Stripe: a price per city, every month or every 6 months, that goes down from 5 and from 10 cities for all cities of the player (`PLANS` in `public/schema.js`). They renew until the player cancels on the page. The bot gets cities that are not paid for as paused. Admins do not pay.
 
+- **A city more:** the page asks first, with the price for the rest of the period; the bot starts there after the payment.
+- **A city less:** no money back. The place stays paid until the renewal and can be used for another city; the renewal costs less.
+- **Changing a price:** a change in `PLANS` makes a new price at Stripe. Subscriptions that run keep the old one, but the page would show the new amounts, so move them first.
 - **On:** store a Stripe test key as the secret `STRIPE_KEY` of the Worker (Cloudflare dashboard: aoo-cities > Settings > Variables and Secrets, type Secret). Never put a key in this repository. Without the key nobody has to pay.
 - **Only test mode:** `pays` refuses live keys. Before going live, change that, replace the test text on the page (`plan-test`), and empty the test data: `UPDATE account SET customer = NULL, sub = '{}', checked = 0;`
 - The price, the product and the settings of Stripe's card page are made by themselves the first time.

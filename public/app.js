@@ -1,5 +1,5 @@
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, problems } from './schema.js';
+import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, problems, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -7,6 +7,7 @@ const TEXT = {
   busy: 'Too many tries. Wait a minute and try again.', login: 'That user name and password do not match.', code: 'That user name and recovery code do not match.',
   name: 'A user name has 3 to 24 letters or digits, without spaces.', taken: 'That user name is taken. Pick another one.',
   city_name: 'Fill in the name of the city as it is in the game.', nation: 'Fill in the nation number, for example 123.', twin: 'You already have a city with this name in this nation.',
+  card: 'The payment did not go through. Check your card under Card and invoices.', changed: 'Something changed in the meantime. Look at the price again.',
   pay: 'The payment service does not answer. Try again in a minute.', paid: 'You already have a subscription. Reload the page.',
   login_name: 'Use a nickname for your login, without @ or quotes. Never a password or an e-mail address.',
   telegram: 'Telegram does not answer. Try again in a minute.',
@@ -119,24 +120,36 @@ function plan() {
   $('plan').hidden = !p; $('plan-error').textContent = '';
   $('plan-test').hidden = !!p?.free;
   if (!p) return;
-  const price = ({ months, cents }) => t(months === 1 ? '€{0} every month' : '€{0} every {1} months', cents / 100, months);
+  const missing = me.cities.filter(c => p.places && p.unpaid.includes(c.id)), cities = Math.max(1, me.cities.length);
+  $('prices').hidden = !p.free && (p.late || !!p.until); $('plan-more').hidden = !missing.length;
+  $('prices-rows').replaceChildren(...PLANS.month.tiers.map(([most], i, all) => el('tr', {}, el('th', { scope: 'row' }, most === Infinity ? t('{0} or more', all[i - 1][0] + 1) : t('{0} to {1}', i ? all[i - 1][0] + 1 : 1, most)),
+    ...Object.values(PLANS).map(({ tiers }) => el('td', {}, euro(tiers[i][1]))))));
   if (p.free) {
-    $('plan-text').textContent = t('Your account is free. Other players see their subscription here: {0} or {1}.', ...Object.values(PLANS).map(price));
+    $('plan-text').textContent = t('Your account is free. Other players pay these prices:');
     return $('plan-buttons').replaceChildren();
   }
   const date = new Date(p.until * 1000).toLocaleDateString(locale(), { dateStyle: 'long' });
   $('plan-text').textContent = p.late ? t('Your last payment did not go through, so the bot does nothing in your cities. Change your card to go on.')
-    : p.ending ? t('Your subscription ends on {0}. You will not be charged again.', date)
-    : p.until ? t('Your subscription renews on {0}.', date)
+    : p.until ? (p.ending ? t('Your subscription ends on {0}. You will not be charged again.', date) : t('Your subscription renews on {0} for {1}.', date, euro(total(p.plan, p.next)))) + ' ' + t('Cities paid for: {0}.', p.places)
     : t('The bot only works on cities with a subscription. It renews by itself until you cancel. You can do that here at any time, and keep the time you paid for.');
   const b = (text, run, main) => el('button', { type: 'button', className: main ? 'main' : '', onclick: () => paying(run) }, t(text));
   const stop = b('Cancel subscription', async () => {
     if (await ask(p.late ? t('Cancel your subscription?') : t('Cancel your subscription? The bot goes on until {0}. You will not be charged again.', date), t('Cancel subscription'))) me.pay = await call('/pay/stop', { stop: true });
   });
   const card = b('Card and invoices', () => away('/pay/card'), p.late);
+  $('plan-more').replaceChildren(t('The bot does nothing yet in these cities, because they are not paid for: {0}.', missing.map(c => c.name).join(', ')), ' ', b('Pay for these cities', () => more(p, date), true));
   $('plan-buttons').replaceChildren(...p.late ? [card, stop] : p.ending ? [b('Keep my subscription', async () => { me.pay = await call('/pay/stop', { stop: false }) }, true), card]
-    : p.until ? [stop, card] : Object.entries(PLANS).map(([key, p]) =>
-      b(price(p), () => away('/pay', { plan: key }), true)));
+    : p.until ? [stop, card] : [el('p', {}, t('Number of cities you pay for now: {0}', cities)), ...Object.entries(PLANS).map(([key, { months }]) =>
+      b(t(months === 1 ? '{0} every month' : '{0} every {1} months', euro(total(key, cities)), months), () => away('/pay', { plan: key }), true))]);
+}
+const euro = cents => (cents / 100).toLocaleString(locale(), { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 });
+async function more(p, date) { // places for the cities that came later
+  const { cities, at, now } = await call('/pay/more');
+  if (!await ask(p.ending ? t('Pay {0} now for the time until {1}?', euro(now), date)
+    : t('Pay {0} now for the time until {1}? After that your subscription costs {2} for {3} cities.', euro(now), date, euro(total(p.plan, cities)), cities), t('Pay {0}', euro(now)))) return;
+  const r = await call('/pay/more', { cities, at });
+  if (!r.url) { me.pay = r.pay; return list() }
+  if (await leave()) { dirty = false; location.href = r.url } // the bank asks for a confirmation
 }
 async function away(path, body) {
   if (!await leave()) return;
@@ -144,7 +157,7 @@ async function away(path, body) {
   dirty = false; location.href = url;
 }
 async function paying(run) {
-  const all = [...$('plan-buttons').children];
+  const all = [...$('plan').querySelectorAll('button')];
   all.forEach(b => b.disabled = true); $('plan-error').textContent = '';
   try { await run(); if (me) plan() } catch (err) { if (me) { plan(); $('plan-error').textContent = message(err) } }
 }
@@ -166,7 +179,7 @@ function open(c) {
   list(); draw(new Set([SECTIONS[0].title]));
 }
 function list() {
-  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
+  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(me.pay?.places && me.pay.unpaid.includes(c.id) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
     button(!city.id, () => city.id && go(null), t(me.cities.length ? 'Add a city' : 'Your first city')));
   $('cities').lastChild.classList.add('add');
 }
@@ -198,12 +211,13 @@ $('city').onsubmit = async e => {
   const now = city;
   dirty = false; // a change made while saving switches it on again
   try {
-    const saved = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), login: { kind: $('login-kind').value, name: $('login-name').value }, config });
+    const { pay, ...saved } = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), login: { kind: $('login-kind').value, name: $('login-name').value }, config });
     const i = me.cities.findIndex(c => c.id === saved.id);
     i < 0 ? me.cities.push(saved) : me.cities[i] = saved;
     me.cities.sort((a, b) => a.name.localeCompare(b.name));
+    if (pay !== undefined) { me.pay = pay; plan() }
     if (dirty) { now.id = saved.id; list() } else {
-      const opened = opens(); open(me.cities.find(c => c.id === saved.id)); draw(opened); say(t('Saved'));
+      const opened = opens(); open(me.cities.find(c => c.id === saved.id)); draw(opened); say(t(pay?.places && pay.unpaid.includes(saved.id) ? 'Saved, but not paid for yet. See the top of the page.' : 'Saved'));
     }
   } catch (err) {
     dirty = true; say(message(err));
@@ -213,10 +227,11 @@ $('city').onsubmit = async e => {
   $('save').disabled = false;
 };
 $('remove').onclick = async () => {
-  if (!await ask(t('Remove {0} and its settings? Nothing changes in the game.', city.name), t('Remove'))) return;
+  const p = me.pay, spare = p?.places && !p.unpaid.includes(city.id) && t('You get no money back. The place stays paid until {0}, also for another city.', new Date(p.until * 1000).toLocaleDateString(locale(), { dateStyle: 'long' }));
+  if (!await ask([t('Remove {0} and its settings? Nothing changes in the game.', city.name), spare].filter(Boolean).join(' '), t('Remove'))) return;
   try {
-    await call('/city/delete', { id: city.id });
-    me.cities = me.cities.filter(c => c.id !== city.id);
+    me.pay = (await call('/city/delete', { id: city.id })).pay;
+    me.cities = me.cities.filter(c => c.id !== city.id); plan();
     open(me.cities[0] ?? null); say(t('Removed'));
   } catch (err) { say(message(err)) }
 };
