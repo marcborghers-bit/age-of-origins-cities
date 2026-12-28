@@ -70,6 +70,13 @@ export const SECTIONS = [
     task('depot_sale', 'Free offers of the Depot'),
     pick('depot_sale.resource', 'food', 'Take', [['food', 'Food'], ['oil', 'Oil'], ['steel', 'Steel'], ['crystal', 'Power ore']]),
     task('ranking', 'Collect the Ranking reward')] },
+  { title: 'Daily', note: 'Small jobs that give something for free every day.', items: [
+    task('daily_login', 'Take the daily login reward', 'Once per game day.'),
+    task('alliance_gifts', 'Collect the alliance gifts', 'Looks every half hour.'),
+    task('alliance_decoration', 'Donate to the Alliance Decoration', 'Only when it is free. Looks every hour.'),
+    task('officer_recruit', 'Recruit an officer when it is free', 'Only while the icon Recruit shows in your city, one officer each time.'),
+    task('island_visit', 'Visit the first island in the list', 'Once per game day. The bot cannot do this yet, and skips it until then.'),
+    task('antique_explore', 'Explore antiques', 'Only the free explorations.')] },
   { title: 'Alliance', items: [
     task('alliance_help', 'Help the alliance', 'Presses Help All.'),
     task('alliance_donate', 'Donate to alliance technology', 'Donates steel.'),
@@ -88,14 +95,16 @@ export const SECTIONS = [
 export const ITEMS = SECTIONS.flatMap(s => s.items);
 // the order in which the bot runs them
 export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_institute', 'elite_zombie', 'heal', 'ruins_rally', 'ruins_explore', 'monsters',
-  'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining'];
+  'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining',
+  'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore'];
 
 const whole = (v, min, max, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
 const building = (name, enabled = true) => ({ name, enabled, level: 0, troop: 1, amount: 0 });
 
-// Returns complete, valid settings, whatever goes in. level 0 = highest, amount 0 = as many as possible.
+// Returns complete, valid settings, whatever goes in. v 2: with the daily tasks; in v 1 the bot goes by its own window for those.
+// level 0 = highest, amount 0 = as many as possible.
 export function clean(input) {
-  const inp = input && typeof input === 'object' ? input : {}, out = { v: 1, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
+  const inp = input && typeof input === 'object' ? input : {}, out = { v: 2, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
   for (const f of ITEMS) {
     if (!f.path) continue;
     const [a, b] = f.path.split('.'), v = Object.hasOwn(inp, a) ? inp[a]?.[b] : undefined, keys = f.options?.map(o => o[0]);

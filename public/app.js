@@ -15,7 +15,7 @@ const TEXT = {
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
-let token = null, me = null, city = null, dirty = false, mode = 'login', picked = null, fresh = false; // the language last used on this device; just chosen, not in the account yet
+let token = null, me = null, city = null, dirty = false, mode = 'login', tab = 'Overview', picked = null, fresh = false; // the language last used on this device; just chosen, not in the account yet
 try { token = localStorage.getItem('aoo-token'); picked = localStorage.getItem('aoo-lang') } catch { }
 
 /* ---- small helpers ---- */
@@ -116,7 +116,8 @@ fetch('/setup').then(r => r.ok ? r.json() : {}).then(r => { setup = r; offer() }
 
 /* ---- subscription ---- */
 function plan() {
-  const p = me?.pay;
+  const p = me?.pay, quiet = p && (p.free || p.until && !p.late && !p.unpaid.length); // nothing to do there: below the cities
+  if (quiet ? $('plan').nextElementSibling : !$('plan').nextElementSibling) quiet ? $('work').after($('plan')) : $('work').before($('plan'));
   $('plan').hidden = !p; $('plan-error').textContent = '';
   $('plan-test').hidden = !!p?.free;
   if (!p) return;
@@ -163,20 +164,20 @@ async function paying(run) {
 }
 
 /* ---- cities ---- */
-function open(c) {
+function open(c, stay = false) { // stay: on the tab with the details
   city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, login: me.cities.at(-1)?.login ?? { kind: '', name: '' }, config: clean({ tasks: START }) };
   dirty = false;
   $('city-name').value = city.name; $('city-nation').value = city.nation ?? '';
   $('login-name').value = city.login.name; $('login-kind').value = city.login.kind;
   $('logins').replaceChildren(...[...new Set(me.cities.map(x => x.login.name).filter(Boolean))].map(value => el('option', { value })));
   $('pause-hours').value = $('pause-minutes').value = '';
-  pause();
+  $('city-title').textContent = c ? c.name : t('New city');
   $('remove').hidden = !c; $('save').textContent = t(c ? 'Save' : 'Add this city');
   const others = me.cities.filter(x => x.id !== city.id);
   $('copy-row').hidden = !others.length;
   $('copy').replaceChildren(el('option', { value: '' }, t('Pick a city')), ...others.map(x => el('option', { value: x.id }, `${x.name} (#${x.nation})`)));
   say(c ? t('Saved {0}', new Date(c.updated).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })) : t('New city'));
-  list(); draw(new Set([SECTIONS[0].title]));
+  list(); show(c ? tab === DETAILS && !stay ? OVERVIEW : tab : DETAILS); // a new city needs its name first
 }
 function list() {
   $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(me.pay?.places && me.pay.unpaid.includes(c.id) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
@@ -197,14 +198,13 @@ $('copy').onchange = async () => {
   const from = me.cities.find(c => c.id === $('copy').value);
   $('copy').value = '';
   if (!from || !await ask(t('Replace all settings on this page with those of {0}?', from.name), t('Replace'))) return;
-  city.config = clean(from.config); draw(); touch();
+  city.config = clean(from.config); touch();
 };
 $('city').onsubmit = async e => {
   e.preventDefault();
   const config = clean(city.config), wrong = problems(config)[0];
   if (wrong) {
-    const box = [...$('sections').children].find(d => d.dataset.title === wrong[0]);
-    box.open = true; box.scrollIntoView({ block: 'start' });
+    show(wrong[0]); $('panel').scrollIntoView({ block: 'nearest' });
     return say(t(wrong[1]));
   }
   $('save').disabled = true; say(t('Saving…'));
@@ -217,12 +217,12 @@ $('city').onsubmit = async e => {
     me.cities.sort((a, b) => a.name.localeCompare(b.name));
     if (pay !== undefined) { me.pay = pay; plan() }
     if (dirty) { now.id = saved.id; list() } else {
-      const opened = opens(); open(me.cities.find(c => c.id === saved.id)); draw(opened); say(t(pay?.places && pay.unpaid.includes(saved.id) ? 'Saved, but not paid for yet. See the top of the page.' : 'Saved'));
+      open(me.cities.find(c => c.id === saved.id), i >= 0); say(t(pay?.places && pay.unpaid.includes(saved.id) ? 'Saved, but not paid for yet. See the top of the page.' : 'Saved'));
     }
   } catch (err) {
     dirty = true; say(message(err));
     const at = { city_name: 'city-name', twin: 'city-name', nation: 'city-nation', login_name: 'login-name' }[err.message];
-    if (at) $(at).focus();
+    if (at) { show(DETAILS); $(at).focus() }
   }
   $('save').disabled = false;
 };
@@ -240,7 +240,7 @@ $('remove').onclick = async () => {
 const paused = c => c.paused === -1 || c.paused * 1000 > Date.now();
 function pause() {
   const on = !!city.id && paused(city), end = new Date(city.paused * 1000), today = end.toDateString() === new Date().toDateString();
-  $('pause').hidden = !city.id; $('pause').classList.toggle('on', on); $('pause-on').checked = on; $('pause-time').hidden = on;
+  $('pause').hidden = !city.id || tab !== OVERVIEW; $('pause').classList.toggle('on', on); $('pause-on').checked = on; $('pause-time').hidden = on;
   $('pause-text').textContent = !on ? t('Leave the time empty to pause until you switch the bot on again.')
     : (city.paused === -1 ? t('Paused until you switch the bot on again.') : t('Paused until {0}.', end.toLocaleString(locale(), { ...(!today && { dateStyle: 'medium' }), timeStyle: 'short' })))
       + ' ' + t('The bot does nothing here, also no Peace Shield. It notices a change within about 10 minutes.');
@@ -262,40 +262,72 @@ $('pause-time').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); 
 setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused = 0; pause(); list() } }, 5000); // the time is up
 
 /* ---- the form, drawn from schema.js ---- */
-const opens = () => new Set([...$('sections').children].filter(d => d.open).map(d => d.dataset.title));
-function draw(opened = opens()) {
-  $('sections').replaceChildren(...SECTIONS.map(s => {
-    const count = el('span'), body = el('div', { className: 'body' });
-    const box = el('details', { open: opened.has(s.title) }, el('summary', {}, t(s.title), count), body);
-    box.dataset.title = s.title;
-    const tell = () => {
-      const all = s.items.filter(f => f.type === 'task' || f.path === 'world_battle.troops_home');
-      const n = all.filter(f => f.type === 'task' ? city.config.tasks.includes(f.key) : city.config.world_battle.troops_home).length;
-      count.textContent = !n ? t('Off') : all.length > 1 ? t('{0} of {1} on', n, all.length) : t('On'); count.className = n ? 'on' : '';
+// The overview has all switches; each section has its own tab. Only the open tab is drawn, from city.config.
+const OVERVIEW = 'Overview', DETAILS = 'City details';
+const isSwitch = f => f.type === 'task' || f.path === 'world_battle.troops_home';
+const isOn = f => f.type === 'task' ? city.config.tasks.includes(f.key) : city.config.world_battle.troops_home;
+function turn(f, v) {
+  if (f.type === 'task') city.config.tasks = TASKS.filter(k => k === f.key ? v : city.config.tasks.includes(k));
+  else city.config.world_battle.troops_home = v;
+}
+function tabs() {
+  const all = [OVERVIEW, ...SECTIONS.map(s => s.title), DETAILS];
+  $('tabs').replaceChildren(...all.map((title, i) => {
+    const b = el('button', { type: 'button', role: 'tab', id: title === DETAILS ? 'tab-details' : 'tab-' + i, tabIndex: title === tab ? 0 : -1, onclick: () => show(title),
+      'aria-selected': String(title === tab), 'aria-controls': title === DETAILS ? 'details' : 'panel' }, t(title));
+    b.dataset.tab = title;
+    b.onkeydown = e => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault(); show(all[(to + all.length) % all.length]); $('tabs').querySelector('[aria-selected=true]').focus();
     };
-    if (s.note) body.append(el('p', { className: 'note' }, t(s.note)));
-    let parts = [], on = true; // settings under a task that is off are dimmed
-    for (const f of s.items) {
-      if (f.type === 'task') {
-        const mine = parts = [];
-        on = city.config.tasks.includes(f.key);
-        body.append(toggle(f, on, v => {
-          city.config.tasks = TASKS.filter(k => k === f.key ? v : city.config.tasks.includes(k));
-          mine.forEach(p => p.classList.toggle('off', !v)); tell();
-        }));
-      } else {
-        const p = field(f, tell);
-        if (f.path !== 'world_battle.troops_home') { p.classList.toggle('off', !on); parts.push(p) }
-        body.append(p);
-      }
-    }
-    tell();
-    return box;
+    return b;
   }));
+}
+function show(title) {
+  tab = title;
+  tabs(); draw();
+  const strip = $('tabs'), b = strip.querySelector('[aria-selected=true]'); // on a phone the tabs scroll sideways
+  strip.scrollLeft = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+}
+function draw() {
+  $('panel').hidden = tab === DETAILS; $('details').hidden = tab !== DETAILS;
+  pause();
+  const s = SECTIONS.find(x => x.title === tab);
+  $('panel').className = s ? 'card' : ''; $('panel').dataset.title = tab;
+  $('panel').setAttribute('aria-labelledby', $('tabs').querySelector('[aria-selected=true]').id);
+  $('panel').replaceChildren(...tab === DETAILS ? [] : s ? section(s) : overview());
+}
+function overview() {
+  return [el('p', { className: 'note' }, t('Switch tasks on or off. Click a name for its settings.') + ' ' + t('The bot never spends gold.')),
+    el('div', { id: 'overview' }, ...SECTIONS.map(s => {
+      const all = s.items.filter(isSwitch), count = el('span');
+      const tell = () => { const n = all.filter(isOn).length; count.textContent = t('{0} of {1} on', n, all.length); count.className = n ? 'on' : '' };
+      tell();
+      return el('section', { className: 'card' }, el('h3', {}, t(s.title), count), ...all.map(f => el('div', { className: 'quick' },
+        el('input', { type: 'checkbox', role: 'switch', checked: isOn(f), 'aria-label': t(f.label), onchange: e => { turn(f, e.target.checked); tell(); touch() } }),
+        el('button', { type: 'button', className: 'link', onclick: () => { show(s.title); $('panel').focus() } }, t(f.label)))));
+    }))];
+}
+function section(s) {
+  const body = [];
+  if (s.note) body.push(el('p', { className: 'note' }, t(s.note)));
+  let parts = [], on = true; // settings under a task that is off are dimmed
+  for (const f of s.items) {
+    if (isSwitch(f)) {
+      const mine = parts = [];
+      on = isOn(f);
+      body.push(toggle(f, on, v => { turn(f, v); mine.forEach(p => p.classList.toggle('off', !v)) }));
+    } else {
+      const p = field(f);
+      p.classList.toggle('off', !on); parts.push(p); body.push(p);
+    }
+  }
+  return body;
 }
 function toggle(f, value, change) {
   const box = el('input', { type: 'checkbox', checked: value, role: 'switch', onchange: () => { change(box.checked); touch() } });
-  return el('label', { className: 'switch' + (f.type === 'task' ? ' task' : '') }, box, el('span', {}, t(f.label), f.help && el('small', {}, t(f.help))));
+  return el('label', { className: 'switch' + (isSwitch(f) ? ' task' : '') }, box, el('span', {}, t(f.label), f.help && el('small', {}, t(f.help))));
 }
 let ids = 0;
 function choose(options, value, change, id) {
@@ -309,9 +341,9 @@ function number(value, min, max, change, id) {
   return i;
 }
 const check = (label, checked, change) => { const i = el('input', { type: 'checkbox', checked, onchange: () => { change(i.checked); touch() } }); return el('label', { className: 'check' }, i, t(label)) };
-function field(f, tell) {
+function field(f) {
   const [a, b] = f.path.split('.'), get = () => city.config[a][b], set = v => { city.config[a][b] = v }, id = 'f' + ++ids;
-  if (f.type === 'bool') return toggle(f, get(), v => { set(v); tell() });
+  if (f.type === 'bool') return toggle(f, get(), set);
   if (f.type === 'int') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), number(get(), f.min, f.max, set, id), f.after ? t(f.after) : null);
   if (f.type === 'pick') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), choose(f.options, get(), set, id));
   if (f.type === 'many') return el('fieldset', {}, el('legend', {}, t(f.label)), el('div', { className: 'checks' }, ...f.options.map(([k, name]) =>

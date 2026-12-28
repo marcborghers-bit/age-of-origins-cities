@@ -61,7 +61,16 @@
   <section id="work" hidden>
     <nav id="cities" aria-label="Your cities"></nav>
     <form id="city" novalidate>
-      <div class="card who">
+      <h2 id="city-title"></h2>
+      <div id="tabs" role="tablist" aria-label="Settings"></div>
+      <div id="pause" class="card">
+        <label class="switch"><input type="checkbox" role="switch" id="pause-on"><span><b>Pause the bot for this city</b><small id="pause-text"></small></span></label>
+        <div id="pause-time"><span>Pause for</span>
+          <label><input id="pause-hours" type="number" inputmode="numeric" min="0" max="720" placeholder="–"> hours</label>
+          <label><input id="pause-minutes" type="number" inputmode="numeric" min="0" max="59" placeholder="–"> minutes</label></div>
+      </div>
+      <div id="panel" role="tabpanel" tabindex="-1"></div>
+      <div id="details" role="tabpanel" aria-labelledby="tab-details"><div class="card who">
         <div><label for="city-name">City name in the game</label><input id="city-name" maxlength="30" autocomplete="off" spellcheck="false"></div>
         <div><label for="city-nation">Nation number</label><input id="city-nation" type="number" inputmode="numeric" min="1" max="99999" placeholder="123"></div>
         <div id="copy-row"><label for="copy">Copy settings from</label><select id="copy"></select></div>
@@ -69,15 +78,7 @@
         <div><label for="login-kind">Kind of login</label><select id="login-kind"></select></div>
         <p class="note" id="login-note">Give cities that you open with the same login the same nickname. Never fill in a password or an e-mail address here. Nobody needs your password, also not the person who runs the bot.</p>
       </div>
-      <div id="pause" class="card">
-        <label class="switch"><input type="checkbox" role="switch" id="pause-on"><span><b>Pause the bot for this city</b><small id="pause-text"></small></span></label>
-        <div id="pause-time"><span>Pause for</span>
-          <label><input id="pause-hours" type="number" inputmode="numeric" min="0" max="720" placeholder="–"> hours</label>
-          <label><input id="pause-minutes" type="number" inputmode="numeric" min="0" max="59" placeholder="–"> minutes</label></div>
-      </div>
-      <p class="note gold">The bot never spends gold.</p>
-      <div id="sections"></div>
-      <p><button type="button" id="remove" class="danger">Remove this city</button></p>
+      <p><button type="button" id="remove" class="danger">Remove this city</button></p></div>
       <div class="bar"><p id="say" role="status"></p><button id="save" class="main">Save</button></div>
     </form>
   </section>

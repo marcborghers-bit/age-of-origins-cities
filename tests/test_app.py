@@ -461,7 +461,16 @@ def page_test(p):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{name} is too wide"
 
     def section(title):
-        return page.locator(f'details[data-title="{title}"]')
+        """Opens the tab, unless it is open already."""
+        tab = page.locator(f'#tabs [data-tab="{title}"]')
+        if tab.get_attribute("aria-selected") != "true":
+            tab.click()
+        return page.locator("#details" if title == "City details" else f'#panel[data-title="{title}"]')
+
+    def name(value, nation="123"):
+        section("City details")
+        page.fill("#city-name", value)
+        page.fill("#city-nation", nation)
 
     page.goto(PAGE)
     expect(page.locator("#enter")).to_be_visible()
@@ -494,20 +503,37 @@ def page_test(p):
     gather.get_by_label("Move Steel up").click()
     gather.get_by_label("Oil", exact=True).uncheck()
     gather.get_by_label("Go down to tile level").fill("3")
-    section("Monsters").locator("summary").click()
-    section("Monsters").get_by_label("Attack monsters").check()
+    section("Overview").get_by_label("Attack monsters").check()
+    expect(section("Monsters").get_by_label("Attack monsters")).to_be_checked()
     section("Monsters").get_by_label("From level").fill("9")
     page.click("#save")
     expect(page.locator("#say")).to_contain_text("above the to level")
     section("Monsters").get_by_label("To level").fill("20")
-    section("Troops").locator("summary").click()
     section("Troops").get_by_text("Add workshop").click()
     section("Troops").get_by_label("Remove Camp 1").click()
     expect(section("Troops").locator(".building")).to_have_count(5)
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
+    # the overview: every switch, and the way to its settings
+    view = section("Overview")
+    expect(view.get_by_role("switch")).to_have_count(25)
+    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 6 on")
+    view.get_by_label("Take the daily login reward").check()
+    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 6 on")
+    view.get_by_text("Keep the troops home").click()
+    expect(page.locator('[data-tab="World battle"]')).to_have_attribute("aria-selected", "true")
+    page.focus('[data-tab="World battle"]')
+    page.keyboard.press("Home")
+    expect(page.locator('[data-tab="Overview"]')).to_be_focused()
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    if SHOTS:
+        page.wait_for_timeout(400)
+    shot("2-overview")
     page.reload()
+    expect(page.locator("#city-title")).to_have_text("Bravo")
+    expect(section("Overview").get_by_label("Take the daily login reward")).to_be_checked()
     expect(page.locator("#city-name")).to_have_value("Bravo")
     # second city, with the settings of the first
     page.click("#cities .add")
@@ -522,7 +548,7 @@ def page_test(p):
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
     expect(page.locator("#cities button")).to_have_count(3)
-    page.fill("#city-nation", "124")
+    name("Alfa", "124")
     page.locator("#cities button", has_text="Bravo").click()  # asks first
     page.click("#ask-no")
     expect(page.locator("#city-name")).to_have_value("Alfa")
@@ -540,7 +566,7 @@ def page_test(p):
     # no subscription yet: the bot does nothing here
     assert [(c["paid"], c["paused"], "config" in c) for c in got] == [(False, -1, False)] * 2
     expect(page.locator("#prices-rows tr")).to_have_text(["1 to 4€10€50", "5 to 9€8€40", "10 or more€7.50€37.50"])
-    page.fill("#city-nation", "125")
+    name("Bravo", "125")
     page.click("text=€20 every month")
     page.click("#ask-no")  # not saved yet
     page.fill("#city-nation", "123")
@@ -569,6 +595,7 @@ def page_test(p):
     page.click("#ask-yes")
     expect(page.locator("#plan-more")).to_be_hidden()
     expect(page.locator("#plan-text")).to_contain_text("for €30. Cities paid for: 3.")
+    section("City details")
     page.click("#remove")
     expect(page.locator("#ask-text")).to_contain_text("You get no money back")
     page.click("#ask-yes")
@@ -588,6 +615,7 @@ def page_test(p):
         s = c["config"]
         assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
         assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
+        assert s["v"] == 2 and "daily_login" in s["tasks"]
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
     if SHOTS:
         (SHOTS / "cities.json").write_text(json.dumps(got))
@@ -675,8 +703,9 @@ def page_test(p):
     for lang, save in (("de", "Speichern"), ("fr", "Enregistrer"), ("nl", "Opslaan"), ("it", "Salva"), ("es", "Guardar"), ("en", "Save")):
         page.select_option("#lang", lang)
         expect(page.locator("#save")).to_have_text(save)
-        page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
-        shot(f"lang-{lang}")
+        for tab in ("Troops", "City details", "Overview"):
+            section(tab)
+            shot(f"lang-{lang}-{tab[:4]}")
         page.click("#account-open")
         assert page.evaluate("(a => a.scrollWidth <= a.clientWidth)(document.getElementById('account'))"), f"account is too wide in {lang}"
         if SHOTS:
@@ -698,7 +727,7 @@ def page_test(p):
         other.close()
     # in the dark
     page.emulate_media(color_scheme="dark")
-    section("Troops").locator("summary").click()
+    section("Overview")
     shot("4-phone")
     # log out, forgotten password, remove everything
     page.click("#account-open")

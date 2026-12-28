@@ -19,6 +19,8 @@ for (const [, , text] of html.matchAll(/(placeholder|aria-label)="([^"]*)"/g)) a
 const app = read('app.js');
 for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
 
+add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)';/m).slice(1));
+
 const same = new Set(['City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
   'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',
   'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']), marks = s => (s.match(/\{\d\}/g) ?? []).sort().join();
