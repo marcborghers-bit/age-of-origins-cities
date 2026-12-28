@@ -92,7 +92,7 @@ $('enter-form').onsubmit = async e => {
   go.disabled = false;
 };
 function view() {
-  $('wait').hidden = true; $('enter').hidden = !!me; $('work').hidden = $('account-open').hidden = !me; plan();
+  $('wait').hidden = true; $('enter').hidden = !!me; $('work').hidden = $('account-open').hidden = !me; plan(); offer();
   if (me) $('account-open').textContent = me.name;
 }
 async function load() {
@@ -103,6 +103,15 @@ async function load() {
   view();
   open(me.cities[0] ?? null);
 }
+
+/* ---- the program for Windows: only when there is one ---- */
+let setup = {};
+function offer() { // at the top until a computer is connected, always under the account
+  $('get').hidden = !setup.version || !!me?.computers || !!me?.bot; $('get-again').hidden = !setup.version;
+  if (setup.version) for (const e of document.querySelectorAll('.get-text')) e.textContent = t('Version {0}, {1}', setup.version,
+    Math.round(setup.size / 1e6).toLocaleString(locale(), { style: 'unit', unit: 'megabyte' }));
+}
+fetch('/setup').then(r => r.ok ? r.json() : {}).then(r => { setup = r; offer() }).catch(() => { });
 
 /* ---- subscription ---- */
 function plan() {
@@ -447,6 +456,7 @@ async function talk(to) { // everything that is not drawn again by view and open
   try { await speak(to) } catch { } // words.js did not load: stay with the language there is
   $('lang').value = picked = lang;
   try { localStorage.setItem('aoo-lang', lang) } catch { }
+  offer();
   $('login-kind').replaceChildren(...LOGINS.map(([value, name]) => el('option', { value }, t(name))));
   setMode(mode);
 }

@@ -40,6 +40,7 @@ button:disabled{opacity:.5;cursor:default}
 #pause.on{border:2px solid var(--on)}
 #pause-time{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:0 0 10px 56px}
 #pause-time label{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}#pause-time input{width:76px}
+#get{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:20px 0}#get>div{flex:1 1 320px}#get p{margin:0 0 6px}#get small{display:block;margin-top:6px}small.get-text{color:var(--soft);font-size:14px}#get-again a{color:inherit;font-weight:600}
 #plan{margin-bottom:20px}#plan p:first-child{margin-bottom:6px}#plan .note{margin:0}#plan .adds{padding-bottom:0}
 #sections{display:grid;gap:12px;margin-bottom:20px}
 details{background:var(--card);border:1px solid var(--line);border-radius:10px}

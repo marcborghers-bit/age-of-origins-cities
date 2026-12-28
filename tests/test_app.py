@@ -355,7 +355,12 @@ def page_test(p):
 
     page.goto(PAGE)
     expect(page.locator("#enter")).to_be_visible()
+    expect(page.locator("#get")).to_be_hidden()
     shot("1-login")
+    page.route("**/setup", lambda r: r.fulfill(json={"version": "1.0.0", "size": 104857600}))
+    page.reload()
+    expect(page.locator("#get")).to_contain_text("Version 1.0.0, 105 MB")
+    shot("1-login-download")
     page.click('[data-mode="register"]')
     page.fill("#user", "Tester")
     page.fill("#pass", "a long password")
