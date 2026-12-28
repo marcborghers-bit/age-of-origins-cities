@@ -28,10 +28,18 @@ async function stripe(env, method, path, params = {}, version = VERSION, once) {
   return body;
 }
 
-const good = s => s.status === 'active' || s.status === 'trialing';
+const good = s => s.status === 'active' || s.status === 'trialing' || s.underway;
 // every subscription that can still charge
-const running = async (env, customer) => (await stripe(env, 'GET', '/subscriptions', { customer, status: 'all', limit: 100 })).data
-  .filter(s => good(s) || ['past_due', 'unpaid', 'paused'].includes(s.status));
+async function running(env, customer) {
+  const all = (await stripe(env, 'GET', '/subscriptions', { customer, status: 'all', limit: 100 })).data
+    .filter(s => good(s) || ['past_due', 'unpaid', 'paused'].includes(s.status));
+  // A direct debit takes days, and Stripe can call that past due: as long as the money is on its way it counts as paid.
+  for (const s of all) if (s.status === 'past_due' && s.latest_invoice) {
+    const { data } = await stripe(env, 'GET', '/invoice_payments', { invoice: s.latest_invoice, status: 'open', 'expand[0]': 'data.payment.payment_intent' });
+    s.underway = data.some(p => p.payment.payment_intent?.status === 'processing');
+  }
+  return all;
+}
 
 const count = async (env, a) => (await env.DB.prepare('SELECT count(*) AS n FROM city WHERE account = ?').bind(a.id).first()).n;
 const item = s => s.items.data[0];

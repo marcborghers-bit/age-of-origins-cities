@@ -235,7 +235,7 @@ def places_test():
         address = "10.1.0." + str(len(fake.calls) % 250)  # so many calls: not all from one place
         sql("UPDATE account SET checked = 1 WHERE name_key = 'lord'")
         p = post("/me", token=t)[1]["pay"]
-        return p["places"], p["next"], len(p["unpaid"])
+        return p["places"], p.get("next", 0), len(p["unpaid"])
 
     assert more()[1] == {"error": "plan"}
     c = {n: add(n) for n in "ZYXW"}
@@ -281,10 +281,15 @@ def places_test():
     assert pay() == (7, 7, 0) and fake.charged[-1] == offer["now"] == 400
     # direct debit
     add("E")
-    fake.debit.set()
+    fake.debit.set(), fake.underway.set()
     offer = more()[1]
     assert more(cities=8, at=offer["at"])[1]["pay"]["places"] == 8
+    assert pay() == (8, 8, 0) and "E" in works()  # days later the bank is still busy
+    fake.underway.clear()  # it did not work after all
+    assert pay() == (0, 0, 8) and not works() and post("/me", token=t)[1]["pay"]["late"]
     fake.debit.clear()
+    s["status"] = "active"
+    pay()
     # Stripe is down when a city goes: the city goes, the renewal follows later
     fake.down.set()
     assert post("/city/delete", {"id": c["X"]["id"]}, t)[0] == 200
