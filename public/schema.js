@@ -93,7 +93,8 @@ export const SECTIONS = [
     int('deep_mining.collect_after', 12, 1, 48, 'Collect from the mine after', 'hours')] },
   { title: 'World battle', note: 'Every second Sunday, when two worlds fight.', items: [
     main('world_battle.troops_home', false, 'Keep the troops home', 'Calls back the fleets and sends none until it is over.'),
-    task('shield', 'Keep a Peace Shield up', 'Uses free charges first, then shields from your bag.')] },
+    task('shield', 'Keep a Peace Shield up', 'Uses free charges first, then shields from your bag.'),
+    task('attack_shield', 'Put up a Peace Shield when attacked', 'On every day: when the light on the Recon Center is red and this city is on the right in Alliance Battles. Only shields you already have. The bot sees only the city that is open, and nothing while it is stopped or paused.')] },
   { title: 'Special events', note: 'The whole bot stops 5 minutes before the event, also for your other cities, and goes on by itself afterwards. So it does not throw you out while you play.', items: [
     main('event_pause.elite_wars', false, 'Stop during Elite Wars', 'The bot reads the start in the game and goes on 50 minutes after it. Only with the game in English.'),
     ...[['doom_arena', 'doom', 'Stop during Doom Arena'], ['zombie_uprise', 'zombie', 'Stop during Zombie Uprise']].flatMap(([event, name, label]) => [
@@ -106,15 +107,16 @@ export const ITEMS = SECTIONS.flatMap(s => s.items);
 // the order in which the bot runs them
 export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_institute', 'elite_zombie', 'heal', 'ruins_rally', 'ruins_explore', 'monsters',
   'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining',
-  'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore'];
+  'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore', 'attack_shield'];
 
 const whole = (v, min, max, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
 const building = (name, enabled = true) => ({ name, enabled, level: 0, troop: 1, amount: 0 });
 
-// Returns complete, valid settings, whatever goes in. v 2: with the daily tasks; in v 1 the bot goes by its own window for those.
+// Returns complete, valid settings, whatever goes in. v 2: with the daily tasks, v 3: with attack_shield; for what an
+// older version does not have the bot goes by its own window.
 // level 0 = highest, amount 0 = as many as possible.
 export function clean(input) {
-  const inp = input && typeof input === 'object' ? input : {}, out = { v: 2, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
+  const inp = input && typeof input === 'object' ? input : {}, out = { v: 3, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
   for (const f of ITEMS) {
     if (!f.path) continue;
     const [a, b] = f.path.split('.'), v = Object.hasOwn(inp, a) ? inp[a]?.[b] : undefined, keys = f.options?.map(o => o[0]);

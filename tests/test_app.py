@@ -554,7 +554,7 @@ def page_test(p):
     expect(page.locator("#say")).to_have_text("Saved")
     # the overview: every switch, and the way to its settings
     view = section("Overview")
-    expect(view.get_by_role("switch")).to_have_count(28)
+    expect(view.get_by_role("switch")).to_have_count(29)
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 6 on")
     view.get_by_label("Take the daily login reward").check()
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 6 on")
@@ -724,7 +724,7 @@ def page_test(p):
         s = c["config"]
         assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
         assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
-        assert s["v"] == 2 and "daily_login" in s["tasks"]
+        assert s["v"] == 3 and "daily_login" in s["tasks"]
         assert s["event_pause"] == {"elite_wars": False, "doom_arena": False, "doom_day": 7, "doom_at": 840, "doom_minutes": 60,
                                     "zombie_uprise": True, "zombie_day": 3, "zombie_at": 1230, "zombie_minutes": 90}, s["event_pause"]
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
