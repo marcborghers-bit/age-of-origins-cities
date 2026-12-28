@@ -88,3 +88,4 @@ output{display:block;font:18px/1.4 ui-monospace,Consolas,monospace;overflow-wrap
 .building{grid-template-columns:repeat(3,minmax(0,1fr))}.building .check{grid-column:1/3}.building .move{grid-row:1;grid-column:3;justify-self:end}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#commands summary{cursor:pointer;padding:8px 0}#commands dl{margin:0}#commands dt{font-family:ui-monospace,monospace;font-weight:600;margin-top:10px}#commands dd{margin:2px 0 0}

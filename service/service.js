@@ -1,7 +1,9 @@
 // Accounts and city settings of City Watch, for Age of Origins (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
 import { LOGINS, PATHS as SETTINGS, clean, equal, get, merge, problems, put } from '../public/schema.js';
+import { commands, outcome, overdue } from './commands.js';
 import { random, same, sha } from './crypto.js';
+import { change } from './change.js';
 import { WORDS } from './words.js';
 import { Fail, NTH, PAY, covers, paid, pays, refresh, state, stopAll } from './pay.js';
 import { TELEGRAM, event, hook, silence, status, state as warnings } from './telegram.js';
@@ -35,22 +37,6 @@ async function find(env, name, pass) {
 }
 const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated, login: { kind: c.login_kind, name: c.login_name },
   paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0 });
-
-// Change the settings of a city of this account: make(settings, row) gives the new ones, or nothing to leave it.
-// Again when somebody else saved in between, so that no change gets lost.
-async function change(env, id, account, make, more = {}) {
-  const names = Object.keys(more);
-  for (let i = 0; i < 5; i++) {
-    const c = await env.DB.prepare('SELECT * FROM city WHERE id = ? AND account = ?').bind(id, account).first();
-    if (!c) throw new Fail(404, 'gone');
-    const config = make(clean(JSON.parse(c.config)), c);
-    if (!config) return c;
-    const r = await env.DB.prepare(`UPDATE city SET config = ?, updated = ?${names.map(n => `, ${n} = ?`).join('')} WHERE id = ? AND account = ? AND config = ? AND updated = ? RETURNING *`)
-      .bind(JSON.stringify(config), now(), ...Object.values(more), id, account, c.config, c.updated).first();
-    if (r) return r;
-  }
-  throw new Fail(503, 'busy');
-}
 
 // without a login
 const OPEN = {
@@ -226,6 +212,8 @@ const BOT = {
     return { kept };
   },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
+  async '/bot/commands'(env, b, token) { return commands(env, b, token, await sha(token), keyOwner) },
+  async '/bot/command'(env, b, token) { return outcome(env, b, token, keyOwner) },
   async '/bot/event'(env, b, token) { return event(env, b, token, keyOwner) },
 };
 
@@ -289,7 +277,7 @@ async function installer(env) {
 }
 
 export default {
-  async scheduled(event, env) { await silence(env) },
+  async scheduled(event, env) { await Promise.all([silence(env), overdue(env)]) },
   async fetch(req, env) {
     // public/ is served by Cloudflare itself; only the other paths come here
     const { pathname, origin } = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') ?? '';
@@ -312,7 +300,7 @@ export default {
       if (file) return await download(env, token);
       if (isBot && !link) return Response.json(await read[pathname](env, token), { headers: head });
       const t = await req.text();
-      if (t.length > 16000) throw new Fail(413, 'large');
+      if (t.length > (pathname === '/bot/command' ? 2e6 : 16000)) throw new Fail(413, 'large'); // a command can answer with a picture
       let b;
       try { b = JSON.parse(t) } catch { }
       if (!b || typeof b !== 'object') throw new Fail(400, 'json');

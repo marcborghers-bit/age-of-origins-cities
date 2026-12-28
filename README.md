@@ -8,7 +8,7 @@ A page where players log in, add their Age of Origins cities and choose what the
 
 ## What is stored
 
-User name, language, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With Telegram connected also the number of that chat, and per bot key when the bot was last heard from. With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
+User name, language, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With Telegram connected also the number of that chat, and per bot key when the bot was last heard from. Commands from Telegram are kept for a day (which city, what, when). With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
 
 ## Putting it online
 
@@ -49,6 +49,8 @@ Updates of the bot are in the KV namespace `aoo-cities-releases`, for accounts w
 `service/telegram.js` sends one message when a bot reports a problem it cannot solve (`POST /bot/status`, every 5 minutes) or is not heard from for 20 minutes (the cron trigger). When it is solved, that message is changed, without a new one. Paused cities, cities without a subscription and a bot that was stopped on purpose give no warning. Players connect under their account.
 
 A bot also reports when a special event starts in the game (`POST /bot/event`, `EVENTS` in `service/telegram.js`): with `minutes` when it still has to start: one message per event and city, or per day for the events of a whole day, which come without a sound. Players can switch those off.
+
+Players can also send commands there: `public/commands.js` has the list with the explanation in every language, for the page (Your account), `/help` and Telegram's own menu. `service/commands.js` carries them out, only for the cities of the account that the chat is connected to. `/pause`, `/resume`, `/settings`, `/on` and `/off` work here at once. `/shield`, `/switch`, `/status`, `/report` and `/screenshot` wait in the table `command` for the bot, which asks for them at `POST /bot/commands` (an answer comes as soon as there is one, or after 50 seconds) and gives the outcome at `POST /bot/command`. The cron trigger tells the player when no bot took a command. A version of the bot that does not ask for commands yet is recognised (`bot.hears`), and the player hears that.
 
 - **On:** make a bot with @BotFather on Telegram and store its token as the secret `TELEGRAM_TOKEN` of the Worker (type Secret). Never put it in this repository. Without it the page does not offer warnings. The webhook is set each time a player connects.
 

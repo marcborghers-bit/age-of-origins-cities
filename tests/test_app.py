@@ -2,6 +2,7 @@
 
 Usage: python3 tests/test_app.py [folder for screenshots]
 """
+import base64
 import http.client
 import json
 import os
@@ -10,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -340,9 +342,9 @@ def places_test():
     assert pay() == (1, 1, 0) and post("/account/delete", {"pass": "a" * 64}, t)[0] == 200
 
 
-def chat(text, number=77, secret=None, kind="private", lang=None):
+def chat(text, number=77, secret=None, kind="private", lang=None, ago=0):
     """Somebody sends the bot on Telegram a message."""
-    req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "from": {"language_code": lang}, "text": text}}).encode(), {
+    req = urllib.request.Request(SERVICE + "/bot/telegram", json.dumps({"message": {"chat": {"id": number, "type": kind}, "from": {"language_code": lang}, "text": text, "date": int(time.time()) - ago}}).encode(), {
         "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret or fake_telegram.hook["secret_token"]})
     try:
         return urllib.request.urlopen(req).status
@@ -468,6 +470,173 @@ def warning_test():
     connect(), status(), fake.blocked.set(), status("game"), fake.blocked.clear()
     assert not post("/telegram", token=t)[1]["on"]
     assert post("/account/delete", {"pass": "a" * 64}, t)[0] == 200 and status()[0] == 401
+
+
+def command_test():
+    """What players ask the bot on Telegram."""
+    global address
+    address = "10.0.0.21"
+    fake, sent, photos = fake_telegram, fake_telegram.messages, fake_telegram.photos
+    seen = [0]
+
+    def says(text, number=501, **more):
+        """What comes back on a message."""
+        seen[0] = len(sent)
+        assert chat(text, number, **more) == 200
+        return new()
+
+    def new():
+        out = [m["text"] for m in sent[seen[0]:]]
+        seen[0] = len(sent)
+        return out
+    cron = lambda: urllib.request.urlopen(SERVICE + "/__scheduled?cron=*").read()
+    age = lambda minutes: sql(f"UPDATE command SET made = made - {minutes * 60000}, taken = CASE WHEN taken > 0 THEN taken - {minutes * 60000} ELSE 0 END WHERE done = 0")
+    people = {}
+    for name, number in (("Boss", 501), ("Guest", 502)):
+        t = post("/register", {"name": name, "pass": "a" * 64})[1]["token"]
+        sql(f"UPDATE account SET admin = 1 WHERE name_key = '{name.lower()}'")
+        people[name] = t
+    t, other = people["Boss"], people["Guest"]
+    farm, second = (post("/city", {"name": n, "nation": 1, "config": {"tasks": ["gather", "antique_explore"]}}, t)[1]["id"] for n in ("Farm", "Drifter"))
+    theirs = post("/city", {"name": "Castle", "nation": 1}, other)[1]["id"]
+    key = post("/key", token=t)[1]["key"]
+    link = lambda t, number: chat("/start " + post("/telegram/start", token=t)[1]["code"], number)
+    post("/telegram/start", token=t)
+    assert "send me the code" in says("/shield Farm")[0] and "send me the code" in says("/pause")[0]  # not connected: nothing
+    assert post("/me", token=t)[1]["cities"][0]["paused"] == 0
+    link(t, 501), link(other, 502)
+    assert "/shield Farm" in sent[-1]["text"] and [c["command"] for c in fake.menus["501"]][:3] == ["status", "shield", "switch"]
+    post("/lang", {"lang": "nl"}, t)
+    assert "commando's" in says("/help")[0] and "Gaat nu" in fake.menus["501"][2]["description"]
+    post("/lang", {"lang": "en"}, t)
+    assert "/screenshot" in says("what can you do")[0] and "/screenshot" in says("/start")[0]
+    # no bot, one that is too old, one that listens
+    sql("DELETE FROM bot")
+    assert "may not be running" in says("/status")[0] and "yourself" in says("/shield Farm")[0]
+    sql("DELETE FROM command")
+    status = lambda: post("/bot/status", {"problem": ""}, key, origin="")
+    status()
+    got = says("/shield Farm")
+    assert "next update" in got[0] and "NO shield" in got[0] and "next update" in says("/status")[0], got
+    assert "5 minutes" in says("/pause 1h")[0]
+    says("/resume")
+    ALL = ["shield", "switch", "pause", "settings", "status", "report", "screenshot"]
+    poll = lambda cities=(farm, second), kinds=ALL, key=key, hold=0: post("/bot/commands", {"cities": list(cities), "kinds": kinds, "hold": hold}, key, origin="")
+    ends = lambda c, how, key=key, **facts: post("/bot/command", {"id": c["id"], "outcome": how, "facts": facts}, key, origin="")
+    assert poll(key="aoo_no")[0] == 401 and post("/bot/commands", {"cities": 1}, key, origin="")[0] == 400
+    assert poll()[1] == {}
+    # shield: once, only for own cities, the bot that takes it does it
+    got = says("/SHIELD  farm")
+    assert "shield Farm" in got[0] and "may not" not in got[0], got
+    assert "already working" in says("schild Farm")[0]
+    assert poll(cities=[theirs])[1] == {} and poll(kinds=["status"])[1] == {}
+    c = poll()[1]["command"]
+    assert c["kind"] == "shield" and c["cities"] == [farm] and poll()[1]["command"] == c
+    assert ends(c, "taken")[1] == {"ok": True} and ends(c, "taken")[1] == {"ok": False} and poll()[1] == {}
+    seen[0] = len(sent)
+    fake.down.set()
+    assert ends(c, "up", left=28700)[0] == 502
+    fake.down.clear()
+    assert ends(c, "up", left=28700)[1] == {"ok": True} and ends(c, "up", left=28700)[1] == {"ok": False}
+    assert new() == ["🛡 Farm is shielded, for 7 h 58 min."]
+    # buttons when it is not clear which city; somebody else's is not known
+    for text in ("/shield", "/shield Castle", "/switch"):
+        got = says(text)
+        assert "Which city" in got[0] and [k[0]["text"].split()[1] for k in sent[-1]["reply_markup"]["keyboard"]] == ["Drifter", "Farm"], sent[-1]
+    assert poll()[1] == {}
+    assert "too late" in says("/shield Farm", ago=900)[0] and poll()[1] == {}
+    for how, word in (("none", "never buys"), ("switch", "NO shield"), ("login", "logged out"), ("game", "in time"), ("unsure", "not sure"), ("<b>", "did not say")):
+        says("/shield@city_watch_bot Farm")
+        c = poll()[1]["command"]
+        ends(c, "taken"), ends(c, how)
+        assert word in new()[0], how
+    # waiting for a command
+    begin = time.time()
+    threading.Timer(1, lambda: chat("/switch drif", 501)).start()
+    c = poll(hold=20)[1]["command"]
+    assert c["kind"] == "switch" and c["cities"] == [second] and time.time() - begin < 8
+    ends(c, "taken"), ends(c, "ok")
+    assert new()[-1] == "The bot is in Drifter now."
+    # nobody takes it, or nothing comes of it
+    says("/shield Farm"), age(2), cron()
+    assert not new()
+    age(2), cron(), cron()
+    got = new()
+    assert len(got) == 1 and "did not pick up /shield" in got[0] and "NO shield" in got[0], got
+    says("/shield Farm")
+    ends(poll()[1]["command"], "taken"), age(13), cron()
+    assert "did not say how it ended" in new()[0]
+    # pause and resume
+    state = lambda: {c["name"]: c["paused"] for c in post("/me", token=t)[1]["cities"]}
+    hours = lambda name: round((state()[name] - time.time()) / 3600, 1)
+    assert "Paused for 1 h: Farm" in says("/pause 1h Farm")[0] and hours("Farm") == 1 and state()["Drifter"] == 0
+    c = poll()[1]["command"]
+    assert c["kind"] == "pause" and sorted(c["cities"]) == sorted([farm, second])
+    seen[0] = len(sent)
+    assert ends(c, "taken")[1]["ok"] and ends(c, "ok")[1]["ok"] and not new()
+    assert "for 2 h: Drifter, Farm" in says("/pause for 2 hours")[0] and hours("Farm") == hours("Drifter") == 2
+    assert "for 1 h 30 min: Farm" in says("/pause Farm 90m")[0] and "until you send /resume: Drifter" in says("/pause drifter")[0] and state()["Drifter"] == -1
+    assert "30 days" in says("/pause 0")[0] and "30 days" in says("/pause 99d")[0] and "Which" in says("/pause 1h Castle")[0]
+    assert "is paused" in says("/switch Drifter")[0]
+    assert "Drifter, Farm" in says("/resume")[0] and state() == {"Farm": 0, "Drifter": 0}
+    sql("DELETE FROM command")
+    # settings, on and off
+    address = "10.0.0.23"
+    got = says("/settings farm")
+    assert "✅ Gather resources [gather]" in "\n".join(got) and "❌ Attack monsters [monsters]" in "\n".join(got), got
+    assert "Start at tile level: 6" in "\n".join(got) and "undefined" not in "\n".join(got) and "[object" not in "\n".join(got)
+    for lang in ("de", "fr", "nl", "it", "es", "en"):
+        post("/lang", {"lang": lang}, t)
+        got = says("/settings farm")
+        assert sum(map(len, got)) > 2000 and all(len(x) < 4000 for x in got), (lang, list(map(len, got)))
+    tasks = lambda: {c["name"]: c["config"]["tasks"] for c in post("/me", token=t)[1]["cities"]}
+    assert "Off: Explore antiques (Drifter, Farm)" in says("/off antiques")[0] and tasks() == {"Farm": ["gather"], "Drifter": ["gather"]}
+    assert "On: Attack monsters (Farm)" in says("/on monsters Farm")[0] and tasks() == {"Farm": ["monsters", "gather"], "Drifter": ["gather"]}
+    assert "antiques" in says("/off")[0] and "antiques" in says("/on constructor")[0] and "Which" in says("/off gather Castle")[0]
+    says("/on elitewars Farm")
+    assert [c["config"]["event_pause"]["elite_wars"] for c in post("/me", token=t)[1]["cities"]] == [False, True]
+    post("/city", {"id": farm, "name": "Farm", "nation": 1, "config": {"tasks": [], "gather": {"resources": []}}}, t)
+    assert "⚠️ Farm: Pick at least one resource" in says("/on gather Farm")[0] and tasks()["Farm"] == []
+    assert poll()[1]["command"]["kind"] == "settings"
+    sql("DELETE FROM command")
+    # what the bot tells
+    address = "10.0.0.22"
+    assert says("/status") == []
+    c = poll()[1]["command"]
+    ends(c, "taken"), ends(c, "ok", problem="", city=farm, doing="gather", next=second, next_in=600, last=[{"task": "collect", "city": second, "ago": 300}, {"task": "x"}])
+    got = new()[0]
+    for x in ("is running", "Open city: Farm", "Working on: Gather resources", "Next city: Drifter, in 10 min", "Collect from the buildings in the city, Drifter (5 min)", "• Farm: not paused"):
+        assert x in got, got
+    says("/report")
+    c = poll()[1]["command"]
+    ends(c, "taken"), ends(c, "ok", cities=[{"id": farm, "goals": {"food": 100, "oil": 40}, "ago": 600, "done": ["ranking"], "shield": 3600}, {"id": second}, {"id": theirs, "goals": {"food": 1}}])
+    got = new()[0]
+    for x in ("✅ Food: 100%", "⏳ Oil: 40%", "read 10 min ago", "Finished for today: Collect the Ranking reward", "🛡 1 h", "not read yet"):
+        assert x in got, got
+    assert "Castle" not in got
+    says("/screenshot")
+    c = poll()[1]["command"]
+    picture = b"\xff\xd8" + bytes(range(256)) * 900
+    ends(c, "taken"), ends(c, "ok", jpeg=base64.b64encode(picture).decode())
+    assert picture in photos[-1] and b"501" in photos[-1] and not new()
+    says("/screenshot")
+    c = poll()[1]["command"]
+    ends(c, "taken"), ends(c, "other")
+    assert "None of your cities" in new()[0]
+    # a computer of somebody else cannot see or answer it; the bot of an admin plays for everybody
+    says("/shield Farm")
+    sql("UPDATE account SET admin = 0 WHERE name_key = 'guest'")
+    key2 = post("/key", token=other)[1]["key"]
+    c = poll()[1]["command"]
+    assert poll(key=key2, cities=[farm, theirs])[1] == {} and ends(c, "taken", key=key2)[1] == {"ok": False} and ends(c, "up", key=key2)[1] == {"ok": False}
+    sql("DELETE FROM command"), sql("UPDATE account SET sub = '{}' WHERE name_key = 'guest'")
+    assert "no subscription" in says("/shield", 502)[0]
+    sql("UPDATE account SET admin = 1 WHERE name_key = 'guest'"), says("/shield", 502), sql("UPDATE account SET admin = 0 WHERE name_key = 'guest'")
+    assert poll()[1] == {} and poll(cities=[farm, theirs])[1]["command"]["cities"] == [theirs]
+    post("/telegram/stop", token=other)
+    assert poll(key=key2, cities=[theirs])[1] == {"wait": 300}
+    for x in (t, other):
+        assert post("/account/delete", {"pass": "a" * 64}, x)[0] == 200
 
 
 def tries_test():
@@ -797,6 +966,13 @@ def page_test(p):
     page.reload()
     page.click("#account-open")
     expect(page.locator("#telegram-silent")).not_to_be_checked()
+    page.click("#commands summary")
+    expect(page.locator("#commands-list dt")).to_have_count(12)
+    expect(page.locator("#commands-list")).to_contain_text("puts up a Peace Shield")
+    if SHOTS:
+        page.locator("#commands").scroll_into_view_if_needed()
+        page.screenshot(path=SHOTS / "14-commands.png")
+    page.click("#commands summary")
     page.click("#telegram-stop")
     expect(page.locator("#telegram-start")).to_be_visible()
     page.click("#account-close")
@@ -905,6 +1081,7 @@ try:
     setup_test()
     address = "10.0.0.4"
     warning_test()
+    command_test()
     address = "10.0.0.2"
     pay_test()
     places_test()

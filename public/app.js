@@ -1,3 +1,4 @@
+import { COMMANDS, explain } from './commands.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
 import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, get, problems, put, total } from './schema.js';
 
@@ -481,6 +482,7 @@ function telegram(text = '') {
     : 'Get a message on Telegram when the bot has a problem that it cannot solve, such as a game that does not react any more. Do this on a device where you use Telegram.');
   $('telegram-start').hidden = now.on; $('telegram-open').hidden = $('telegram-hand').hidden = true;
   $('telegram-silent-row').hidden = $('telegram-events-row').hidden = $('telegram-test').hidden = $('telegram-stop').hidden = !now.on;
+  $('commands-list').replaceChildren(...COMMANDS.flatMap(([, example, texts]) => ['dt', 'dd'].map(tag => Object.assign(document.createElement(tag), { textContent: tag === 'dt' ? example : explain(texts, lang) }))));
   $('telegram-silent').checked = now.silent; $('telegram-events').checked = now.events;
 }
 async function telegramDo(button, run) {

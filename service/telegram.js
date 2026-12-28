@@ -1,5 +1,6 @@
 // Warnings on Telegram when a bot cannot get the game working again, or is not heard from any more.
 // The secret TELEGRAM_TOKEN switches it on. A bot reports to /bot/status (bot/watch.py there).
+import { command, help, menu } from './commands.js';
 import { same, sha } from './crypto.js';
 import { Fail, paid, pays } from './pay.js';
 import { words } from './words.js';
@@ -22,18 +23,20 @@ const PROBLEMS = ['game', 'emulator', 'login', 'silent'];
 export const on = env => !!env.TELEGRAM_TOKEN;
 const hookSecret = env => sha('hook:' + env.TELEGRAM_TOKEN);
 
-async function telegram(env, method, params = {}) {
+export async function telegram(env, method, params = {}) {
   let r, body;
   try { // the address holds the token: never log it
     r = await fetch(`${env.TELEGRAM_API ?? 'https://api.telegram.org'}/bot${env.TELEGRAM_TOKEN}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal: AbortSignal.timeout(10000) });
+      method: 'POST', ...(params instanceof FormData ? { body: params } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) }), signal: AbortSignal.timeout(10000) });
     body = await r.json();
   } catch (e) { console.error('Telegram', method, e.name); throw new Fail(502, 'telegram') }
   if (!body.ok) { console.error('Telegram', method, r.status, body.description); throw Object.assign(new Fail(502, 'telegram'), { blocked: r.status === 403 }) }
   return body.result;
 }
-const say = (env, chat, text, quiet) => telegram(env, 'sendMessage', { chat_id: chat, text, ...(quiet && { disable_notification: true }) });
-const forget = (env, chat) => env.DB.prepare('UPDATE account SET telegram = NULL WHERE telegram = ?').bind(chat).run();
+// choose: messages to pick from, as buttons in place of the keyboard
+export const say = (env, chat, text, quiet, choose) => telegram(env, 'sendMessage', { chat_id: chat, text, ...(quiet && { disable_notification: true }),
+  ...(choose && { reply_markup: { keyboard: choose.map(text => [{ text }]), one_time_keyboard: true, resize_keyboard: true } }) });
+export const forget = (env, chat) => env.DB.prepare('UPDATE account SET telegram = NULL WHERE telegram = ?').bind(chat).run();
 
 // one message for a problem; `was` = what the player knew, so that two calls at the same time send one
 async function warn(env, hash, chat, lang, was, problem) {
@@ -138,13 +141,21 @@ export async function hook(env, req) {
   const m = (await req.json().catch(() => null))?.message, from = String(m?.from?.language_code ?? '').slice(0, 2), chat = m?.chat?.type === 'private' && String(m.chat.id), text = String(m?.text ?? '');
   if (chat) {
     const code = text.trim().toUpperCase().match(/^(?:\/START )?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
-    let answer = words(from, 'how');
-    if (code && !(await env.TRIES.limit({ key: 'telegram:' + chat })).success) answer = words(from, 'busy');
+    let answers = [words(from, 'how')], choose;
+    if (code && !(await env.TRIES.limit({ key: 'telegram:' + chat })).success) answers = [words(from, 'busy')];
     else if (code) {
       const r = await env.DB.prepare('UPDATE account SET telegram = ?, telegram_code = NULL WHERE telegram_code = ? AND telegram_until > ? RETURNING name, lang').bind(chat, await sha(`${code[1]}-${code[2]}`), Date.now()).first();
-      if (r) answer = words(r.lang || from, 'connected').replace('{0}', () => r.name);
-    } else if (text === '/stop') { await forget(env, chat); answer = words(from, 'stopped') }
-    await say(env, chat, answer).catch(() => { });
+      if (r) {
+        answers = [words(r.lang || from, 'connected').replace('{0}', () => r.name) + '\n\n' + help(r.lang || from)];
+        await menu(env, chat, r.lang || from);
+      }
+    } else if (text === '/stop') { await forget(env, chat); answers = [words(from, 'stopped')] }
+    else if (!(await env.CALLS.limit({ key: 'telegram:' + chat })).success) answers = [words(from, 'busy')];
+    else {
+      const r = await command(env, chat, text, m.date * 1000, from).catch(e => { console.error(e); return { answers: [words(from, 'trouble')] } });
+      if (r) ({ answers, choose } = r);
+    }
+    for (const x of answers) await say(env, chat, x, false, choose).catch(() => { });
   }
   return new Response(null); // always good, else Telegram sends it again
 }
