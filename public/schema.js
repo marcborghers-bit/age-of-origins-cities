@@ -117,6 +117,25 @@ export function clean(input) {
   }
   return out;
 }
+// One setting by its path: 'task.gather' (on or off) or 'gather.max_level'.
+export const PATHS = [...TASKS.map(t => 'task.' + t), ...ITEMS.filter(f => f.path).map(f => f.path)];
+export function get(config, path) {
+  const [a, b] = path.split('.');
+  return a === 'task' ? config.tasks.includes(b) : config[a][b];
+}
+export function put(config, path, value) {
+  const [a, b] = path.split('.');
+  if (a === 'task') config.tasks = TASKS.filter(t => t === b ? value : config.tasks.includes(t));
+  else config[a][b] = value;
+}
+export const equal = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+// Two places changed the settings: `now` with what was changed between `was` and `mine`.
+export function merge(now, was, mine) {
+  const out = clean(now);
+  was = clean(was); mine = clean(mine);
+  for (const p of PATHS) if (!equal(get(was, p), get(mine, p))) put(out, p, get(mine, p));
+  return clean(out);
+}
 function buildings(v) {
   if (!Array.isArray(v)) return ['Camp 1', 'Camp 2', 'Factory 1', 'Factory 2', 'Workshop 1'].map(n => building(n));
   const count = {};

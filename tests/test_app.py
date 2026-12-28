@@ -86,6 +86,27 @@ def service_test():
     sql("UPDATE account SET admin = 1 WHERE name_key = 'other'")
     got = post("/bot/cities", token=key, origin="")[1]
     assert got["all"] and [(c["name"], c["owner"]) for c in got["cities"]] == [("Farm", "Rival")]
+    # settings changed in the window of the bot
+    global address
+    address = "10.0.0.6"  # too many calls for one place
+    mine = post("/city", {"name": "Mine", "nation": 2, "config": {"tasks": ["gather", "heal"]}}, other)[1]
+    send = lambda changes, age=0, id=mine["id"], key=key: post("/bot/city", {"id": id, "age": age, "changes": changes}, key, origin="")
+    here = lambda: next(c["config"] for c in post("/me", token=other)[1]["cities"] if c["id"] == mine["id"])
+    assert send({"task.heal": [True, False], "gather.max_level": [6, 4]}) == (200, {"kept": []})
+    assert here()["tasks"] == ["gather"] and here()["gather"]["max_level"] == 4 and here()["gather"]["min_level"] == 1
+    assert send({"task.heal": [True, False], "gather.max_level": [6, 4]}, 50) == (200, {"kept": []})  # twice does no harm
+    assert send({"gather.max_level": [6, 5], "task.uranium": [False, True]}, 50)[1] == {"kept": ["gather.max_level"]}  # newer here
+    assert here()["gather"]["max_level"] == 4 and here()["tasks"] == ["gather", "uranium"]
+    time.sleep(1.1)
+    assert send({"gather.max_level": [6, 5]})[1] == {"kept": []} and here()["gather"]["max_level"] == 5     # newer there
+    assert send({"gather.min_level": [1, 6]})[1] == send({"evil.x": [1, 2]})[1] == send({"gather.max_level": [5, "6"]})[1] == {"error": "config"}
+    assert send({"task.gather": [True, False]}, id=farm["id"]) == (409, {"error": "gone"})  # an admin sees it, but it is not theirs
+    assert send({"task.gather": [True, False]}, key="aoo_wrong")[0] == 401 and send({}, 0)[0] == 400
+    # the page saves with what it had: only its own changes count
+    old = mine["config"]
+    post("/city", {"id": mine["id"], "name": "Mine", "nation": 2, "was": old, "config": {**old, "tasks": ["gather", "heal", "ranking"]}}, other)
+    assert here()["tasks"] == ["gather", "ranking", "uranium"] and here()["gather"]["max_level"] == 5
+    assert post("/city", {"id": mine["id"], "name": "Mine", "nation": 2, "was": old, "config": {**old, "gather": {**old["gather"], "min_level": 6}}}, other)[1] == {"error": "newer"}
     # recovery code: works once
     assert post("/recover", {"name": "Rival", "pass": b, "code": "nope"})[1] == {"error": "code"}
     assert post("/recover", {"name": "Rival", "pass": b, "code": one["recovery"]})[0] == 200
@@ -579,6 +600,23 @@ def page_test(p):
     page.click("#account-close")
     got = post("/bot/cities", token=key, origin="")[1]["cities"]
     assert [c["name"] for c in got] == ["Alfa", "Bravo"]
+    # changes from the window of the bot: seen here by itself, and not undone by saving something else here
+    bot = lambda changes: post("/bot/city", {"id": got[1]["id"], "age": 0, "changes": changes}, key, origin="")
+    assert bot({"task.heal": [False, True]}) == (200, {"kept": []})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(section("Overview").get_by_label("Heal wounded troops")).to_be_checked()
+    section("Overview").get_by_label("Collect uranium").check()
+    assert bot({"task.heal": [True, False], "monsters.armies": [1, 3]}) == (200, {"kept": []})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # not saved here yet: stays on screen
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    expect(section("Overview").get_by_label("Heal wounded troops")).not_to_be_checked()
+    expect(section("Overview").get_by_label("Collect uranium")).to_be_checked()
+    expect(section("Monsters").get_by_label("Armies at the same time")).to_have_value("3")
+    section("Overview").get_by_label("Collect uranium").uncheck()
+    section("Monsters").get_by_label("Armies at the same time").fill("1")
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
     # no subscription yet: the bot does nothing here
     assert [(c["paid"], c["paused"], "config" in c) for c in got] == [(False, -1, False)] * 2
     expect(page.locator("#prices-rows tr")).to_have_text(["1 to 4€10€50", "5 to 9€8€40", "10 or more€7.50€37.50"])
@@ -796,6 +834,7 @@ def page_test(p):
     section("Overview")
     shot("4-phone")
     # log out, forgotten password, remove everything
+    page.set_extra_http_headers({"CF-Connecting-IP": "10.0.1.1"})  # as from another place: so many calls in a minute
     page.click("#account-open")
     page.click("#logout")
     expect(page.locator("#enter")).to_be_visible()

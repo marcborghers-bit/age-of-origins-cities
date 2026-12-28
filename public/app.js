@@ -12,6 +12,7 @@ const TEXT = {
   login_name: 'Use a nickname for your login, without @ or quotes. Never a password or an e-mail address.',
   telegram: 'Telegram does not answer. Try again in a minute.',
   link: 'This code was used already or is too old. Start again in the bot.',
+  newer: 'These settings were changed in the bot in the meantime, and the two do not fit together. Reload the page.',
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
@@ -106,6 +107,22 @@ async function load() {
   if (back) show(PURCHASE);
 }
 
+/* ---- changes from elsewhere, such as the window of the bot: every minute, and when the page is looked at again ---- */
+async function look() {
+  if (!me || dirty || document.hidden || document.querySelector('dialog[open]')) return;
+  const before = me, was = city;
+  let r;
+  try { r = await call('/me') } catch { return }
+  if (me !== before || city !== was || dirty || document.querySelector('dialog[open]')) return; // something was done in the meantime
+  const now = r.cities.find(c => c.id === city.id), other = city.id && (!now || now.updated !== me.cities.find(c => c.id === city.id)?.updated);
+  me.cities = r.cities.map(c => Object.assign(me.cities.find(x => x.id === c.id) ?? {}, c));
+  if (other) return open(now ?? me.cities[0] ?? null, true);
+  if (now) Object.assign(city, { paused: now.paused, chosen: now.chosen });
+  list(); pause();
+}
+setInterval(look, 60000);
+document.addEventListener('visibilitychange', look);
+
 /* ---- the program for Windows: only when there is one ---- */
 let setup = {};
 function offer() { // at the top until a computer is connected, always under the account
@@ -184,6 +201,7 @@ async function paying(run) {
 /* ---- cities ---- */
 function open(c, stay = false) { // stay: on the tab with the details
   city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, login: me.cities.at(-1)?.login ?? { kind: '', name: '' }, config: clean({ tasks: START }) };
+  city.was = clean(city.config); // for the service: what was changed here
   dirty = false;
   $('city-name').value = city.name; $('city-nation').value = city.nation ?? '';
   $('login-name').value = city.login.name; $('login-kind').value = city.login.kind;
@@ -229,12 +247,12 @@ $('city').onsubmit = async e => {
   const now = city;
   dirty = false; // a change made while saving switches it on again
   try {
-    const { pay, ...saved } = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), login: { kind: $('login-kind').value, name: $('login-name').value }, config });
+    const { pay, ...saved } = await call('/city', { ...(city.id && { id: city.id }), name: $('city-name').value, nation: Number($('city-nation').value), login: { kind: $('login-kind').value, name: $('login-name').value }, config, ...(city.id && { was: city.was }) });
     const i = me.cities.findIndex(c => c.id === saved.id);
     i < 0 ? me.cities.push(saved) : me.cities[i] = saved;
     me.cities.sort((a, b) => a.name.localeCompare(b.name));
     if (pay !== undefined) { me.pay = pay; plan() }
-    if (dirty) { now.id = saved.id; list() } else {
+    if (dirty) { now.id = saved.id; now.was = config; list() } else {
       open(me.cities.find(c => c.id === saved.id), i >= 0); say(t(pay?.places && pay.unpaid.includes(saved.id) ? 'Saved, but not paid for yet. See the top of the page.' : 'Saved'));
     }
   } catch (err) {
@@ -413,7 +431,7 @@ async function linking() {
   history.replaceState(null, '', location.pathname);
   code = asked;
   $('link-code').textContent = code;
-  linkSay(t('It can then read your cities and their settings, and nothing else. Did somebody send you this link? Then do not allow it.'), false);
+  linkSay(t('It can then read your cities, and read and change their settings, and nothing else. Did somebody send you this link? Then do not allow it.'), false);
   if (!$('link').open) $('link').showModal();
   try { await call('/link', { code }) } catch (err) { linkSay(message(err), true) }
 }

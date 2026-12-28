@@ -4,7 +4,8 @@ import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
 import { MORE } from '../public/words-more.js';
 
-const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On', 'Your account is free. Other players pay these prices:']); // left: not used any more, goes when words.js changes
+const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On', 'Your account is free. Other players pay these prices:',
+  'It can then read your cities and their settings, and nothing else. Did somebody send you this link? Then do not allow it.']); // left: not used any more, goes when words.js changes
 
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), need = new Set();
 const add = x => Array.isArray(x) ? x.forEach(add) : x && /\p{L}/u.test(x) && need.add(x);

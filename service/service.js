@@ -1,6 +1,6 @@
 // Accounts and city settings of City Watch, for Age of Origins (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
-import { LOGINS, clean, problems } from '../public/schema.js';
+import { LOGINS, PATHS as SETTINGS, clean, equal, get, merge, problems, put } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
 import { WORDS } from './words.js';
 import { Fail, NTH, PAY, covers, paid, pays, refresh, state, stopAll } from './pay.js';
@@ -35,6 +35,22 @@ async function find(env, name, pass) {
 }
 const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated, login: { kind: c.login_kind, name: c.login_name },
   paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0 });
+
+// Change the settings of a city of this account: make(settings, row) gives the new ones, or nothing to leave it.
+// Again when somebody else saved in between, so that no change gets lost.
+async function change(env, id, account, make, more = {}) {
+  const names = Object.keys(more);
+  for (let i = 0; i < 5; i++) {
+    const c = await env.DB.prepare('SELECT * FROM city WHERE id = ? AND account = ?').bind(id, account).first();
+    if (!c) throw new Fail(404, 'gone');
+    const config = make(clean(JSON.parse(c.config)), c);
+    if (!config) return c;
+    const r = await env.DB.prepare(`UPDATE city SET config = ?, updated = ?${names.map(n => `, ${n} = ?`).join('')} WHERE id = ? AND account = ? AND config = ? AND updated = ? RETURNING *`)
+      .bind(JSON.stringify(config), now(), ...Object.values(more), id, account, c.config, c.updated).first();
+    if (r) return r;
+  }
+  throw new Fail(503, 'busy');
+}
 
 // without a login
 const OPEN = {
@@ -76,22 +92,26 @@ const PATHS = {
     await env.DB.prepare('DELETE FROM session WHERE hash = ?').bind(me.session).run();
     return {};
   },
-  // add (no id) or change a city
+  // add (no id) or change a city. was: the settings as the page got them; then only what differs from
+  // those is changed, so that a change from the bot's window in the meantime stays
   async '/city'(env, b, me) {
-    const name = cityName(b.name), nation = b.nation, config = clean(b.config), kind = b.login?.kind ?? '', login = loginName(b.login?.name);
+    const name = cityName(b.name), nation = b.nation, kind = b.login?.kind ?? '', login = loginName(b.login?.name);
     if (!Number.isInteger(nation) || nation < 1 || nation > 99999) throw new Fail(400, 'nation');
     if (!LOGINS.some(l => l[0] === kind)) throw new Fail(400, 'login_name');
-    if (problems(config).length) throw new Fail(400, 'config');
+    if (problems(clean(b.config)).length) throw new Fail(400, 'config');
     const id = b.id ? String(b.id) : crypto.randomUUID(), t = now();
     const twin = await env.DB.prepare('SELECT 1 FROM city WHERE account = ? AND name_key = ? AND nation = ? AND id <> ?').bind(me.id, name.toLowerCase(), nation, id).first();
     if (twin) throw new Fail(409, 'twin');
-    const q = b.id
-      ? env.DB.prepare('UPDATE city SET name = ?3, name_key = ?4, nation = ?5, config = ?6, updated = ?7, login_kind = ?8, login_name = ?9 WHERE id = ?1 AND account = ?2 RETURNING *')
-      : env.DB.prepare(`INSERT INTO city (id, account, name, name_key, nation, config, updated, login_kind, login_name, chosen) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ${Date.now()}
+    if (b.id) return show(await change(env, id, me.id, now => {
+      const config = b.was ? merge(now, b.was, b.config) : clean(b.config);
+      if (problems(config).length) throw new Fail(409, 'newer');
+      return config;
+    }, { name, name_key: name.toLowerCase(), nation, login_kind: kind, login_name: login }));
+    const q = env.DB.prepare(`INSERT INTO city (id, account, name, name_key, nation, config, updated, login_kind, login_name, chosen) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ${Date.now()}
           WHERE (SELECT count(*) FROM city WHERE account = ?2) < ${MAX_CITIES} RETURNING *`);
-    const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(config), t, kind, login).first();
-    if (!r) throw b.id ? new Fail(404, 'gone') : new Fail(409, 'full');
-    return { ...show(r), ...(!b.id && { pay: await state(env, me, true) }) };
+    const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(clean(b.config)), t, kind, login).first();
+    if (!r) throw new Fail(409, 'full');
+    return { ...show(r), pay: await state(env, me, true) };
   },
   // pause the bot for a city, at once: minutes = a number, null = until it is switched on again, 0 = switch it on
   async '/city/pause'(env, b, me) {
@@ -171,6 +191,39 @@ const BOT = {
     await env.DB.batch([env.DB.prepare('INSERT INTO computer VALUES (?, ?, ?)').bind(await sha(key), got.account, t),
       env.DB.prepare(`DELETE FROM computer WHERE account = ?1 AND hash NOT IN (SELECT hash FROM computer WHERE account = ?1 ORDER BY made DESC LIMIT ${MAX_COMPUTERS})`).bind(got.account)]);
     return { status: 'ok', key };
+  },
+  // Settings changed in the window of the bot: changes = {path: [before, after]}, age = seconds since then.
+  // Was a setting changed here too, then the newest counts; kept = the ones that stay as they are here.
+  // Only cities of the account itself, also for an admin.
+  async '/bot/city'(env, b, token) {
+    const a = await keyOwner(env, token), changes = b.changes && typeof b.changes === 'object' ? Object.entries(b.changes) : [];
+    if (!(Number.isInteger(b.age) && b.age >= 0) || !changes.length) throw new Fail(400, 'json');
+    const def = clean();
+    for (const [path, v] of changes) {
+      const kind = x => Array.isArray(x) ? 'list' : typeof x;
+      if (!SETTINGS.includes(path) || !Array.isArray(v) || v.length !== 2 || kind(v[1]) !== kind(get(def, path))) throw new Fail(400, 'config');
+    }
+    const made = Date.now() - b.age * 1000;
+    let kept = [];
+    try {
+      await change(env, String(b.id), a.id, (config, c) => {
+        const fit = (path, v) => { const x = clean(config); put(x, path, v); return get(clean(x), path) };
+        let any = false;
+        kept = [];
+        for (const [path, [before, after]] of changes) {
+          const here = get(config, path), next = fit(path, after);
+          if (equal(here, next)) continue;
+          if (!equal(here, fit(path, before)) && Date.parse(c.updated) > made) kept.push(path);
+          else { put(config, path, next); any = true }
+        }
+        if (any && problems(config).length) throw new Fail(400, 'config');
+        return any && config;
+      });
+    } catch (e) {
+      // 409 and not 404: that is what a site without this path answers
+      throw e instanceof Fail && e.message === 'gone' ? new Fail(409, 'gone') : e;
+    }
+    return { kept };
   },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
   async '/bot/event'(env, b, token) { return event(env, b, token, keyOwner) },
@@ -259,7 +312,7 @@ export default {
       if (file) return await download(env, token);
       if (isBot && !link) return Response.json(await read[pathname](env, token), { headers: head });
       const t = await req.text();
-      if (t.length > 8000) throw new Fail(413, 'large');
+      if (t.length > 16000) throw new Fail(413, 'large');
       let b;
       try { b = JSON.parse(t) } catch { }
       if (!b || typeof b !== 'object') throw new Fail(400, 'json');
