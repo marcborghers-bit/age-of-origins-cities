@@ -388,8 +388,8 @@ function telegram(text = '') {
   $('telegram-text').textContent = t(now.on ? 'Telegram is connected. You get one message when the bot has a problem that it cannot solve, such as a game that does not react any more. Paused cities give no warning.'
     : 'Get a message on Telegram when the bot has a problem that it cannot solve, such as a game that does not react any more. Do this on a device where you use Telegram.');
   $('telegram-start').hidden = now.on; $('telegram-open').hidden = $('telegram-hand').hidden = true;
-  $('telegram-silent-row').hidden = $('telegram-test').hidden = $('telegram-stop').hidden = !now.on;
-  $('telegram-silent').checked = now.silent;
+  $('telegram-silent-row').hidden = $('telegram-events-row').hidden = $('telegram-test').hidden = $('telegram-stop').hidden = !now.on;
+  $('telegram-silent').checked = now.silent; $('telegram-events').checked = now.events;
 }
 async function telegramDo(button, run) {
   button.disabled = true;
@@ -417,6 +417,7 @@ $('telegram-start').onclick = async () => {
 };
 $('telegram-test').onclick = () => telegramDo($('telegram-test'), async () => { await call('/telegram/test'); return t('Sent. Look on Telegram.') });
 $('telegram-stop').onclick = () => telegramDo($('telegram-stop'), async () => { me.telegram = await call('/telegram/stop'); return t('Disconnected.') });
+$('telegram-events').onchange = () => telegramDo($('telegram-events'), async () => { me.telegram = await call('/telegram/events', { events: $('telegram-events').checked }); return t('Saved.') });
 $('telegram-silent').onchange = () => telegramDo($('telegram-silent'), async () => { me.telegram = await call('/telegram/silent', { silent: $('telegram-silent').checked }); return t('Saved.') });
 const wrongPass = err => err.message === 'login' ? t('That is not your current password.') : message(err);
 $('password-form').onsubmit = async e => {

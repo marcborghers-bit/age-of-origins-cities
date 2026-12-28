@@ -4,7 +4,7 @@ import { LOGINS, clean, problems } from '../public/schema.js';
 import { random, same, sha } from './crypto.js';
 import { WORDS } from './words.js';
 import { Fail, PAY, paid, pays, refresh, state, stopAll } from './pay.js';
-import { TELEGRAM, hook, silence, status, state as warnings } from './telegram.js';
+import { TELEGRAM, event, hook, silence, status, state as warnings } from './telegram.js';
 
 const DAYS = 90, MAX_CITIES = 20, MAX_NEW = 100, MAX_PAUSE = 43200, MAX_COMPUTERS = 10; // days a login lasts, cities per account, new accounts per day, minutes, linked computers per account
 const now = () => new Date().toISOString();
@@ -136,7 +136,7 @@ const PATHS = {
   async '/account/delete'(env, b, me) {
     const a = await find(env, me.name, password(b.pass));
     if (a.customer) await stopAll(env, a.customer);
-    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM bot WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
+    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM bot WHERE account = ?', 'DELETE FROM event WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
     return {};
   },
 };
@@ -165,6 +165,7 @@ const BOT = {
     return { status: 'ok', key };
   },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
+  async '/bot/event'(env, b, token) { return event(env, b, token, keyOwner) },
 };
 
 // whose key this is; admin only for the key that an admin made by hand, never for a linked computer
@@ -236,7 +237,7 @@ export default {
       }
       if (open || link) return Response.json(await (open || link)(env, b, token), { headers: head });
       const session = await sha(token);
-      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, a.telegram, a.silent, a.lang, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
+      const me = await env.DB.prepare('SELECT a.id, a.name, a.admin, a.bot_key, a.customer, a.sub, a.checked, a.telegram, a.silent, a.events, a.lang, s.hash AS session FROM session s JOIN account a ON a.id = s.account WHERE s.hash = ? AND s.until > ?').bind(session, Date.now()).first();
       if (!me) throw new Fail(401, 'session');
       return Response.json(await path(env, b, me, origin), { headers: head });
     } catch (e) {

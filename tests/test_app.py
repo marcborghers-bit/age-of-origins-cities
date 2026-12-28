@@ -220,7 +220,7 @@ def warning_test():
     code = post("/telegram/start", token=t)[1]["url"].removeprefix("https://t.me/fake_bot?start=")
     assert fake.hook["url"] == PAGE + "/bot/telegram" and chat("/start " + code, secret="wrong") == 403
     chat("/start AAAA-1111"), chat("/start " + code, kind="group")
-    assert post("/telegram", token=t)[1] == {"on": False, "silent": True}
+    assert post("/telegram", token=t)[1] == {"on": False, "silent": True, "events": True}
     assert chat("/start " + code) == 200 and post("/telegram", token=t)[1]["on"] and "Warned" in sent[-1]["text"]
     chat("/start " + code, 99)  # works once
     assert "15 minutes" in sent[-1]["text"] and post("/telegram/test", token=t)[0] == 200 and sent[-1]["chat_id"] == "77"
@@ -266,7 +266,7 @@ def warning_test():
     status(), old(), post("/city/pause", {"id": farm["id"], "minutes": None}, t), cron()
     post("/city/pause", {"id": farm["id"], "minutes": 60}, t), cron()
     post("/city/pause", {"id": farm["id"], "minutes": 0}, t)
-    assert post("/telegram/silent", {"silent": False}, t)[1] == {"on": True, "silent": False}
+    assert post("/telegram/silent", {"silent": False}, t)[1] == {"on": True, "silent": False, "events": True}
     cron(), post("/telegram/silent", {"silent": True}, t), old(3000), cron()
     assert not new(), new()
     old(), cron()
@@ -274,6 +274,25 @@ def warning_test():
     # no subscription: the bot does nothing, so silence is no problem
     status(), sql("UPDATE account SET admin = 0 WHERE name_key = 'warned'"), old(), cron()
     assert len(new()) == 1
+    # special events: one message each, per city; those of a whole day once, without a sound
+    chat("/start " + post("/telegram/start", token=t)[1]["code"])
+    event = lambda name, city="Farm", key=key: post("/bot/event", {"event": name, "city": city}, key, origin="")
+    seen = len(sent)
+    assert event("elite_wars", key="aoo_no")[0] == 401 and event("party")[1] == {"error": "event"}
+    event("elite_wars"), event("elite_wars"), event("elite_wars", "Se<co>nd"), event("mother_of_doom"), event("mother_of_doom", "Second")
+    assert new() == ["📣 Elite Wars has started in your city Farm.", "📣 Elite Wars has started in your city Second.", "📣 Today in the game: Mother of Doom."], new()
+    assert [m.get("disable_notification") for m in sent[seen:]] == [None, None, True]
+    sql("UPDATE event SET at = at - 7200000")  # two hours later: the next battle, still the same day
+    event("elite_wars"), event("mother_of_doom")
+    assert len(new()) == 4
+    fake.down.set()
+    assert event("zombie_uprise", "")[0] == 502
+    fake.down.clear()
+    event("zombie_uprise", "")
+    assert new()[4:] == ["📣 Zombie Uprise has started."]
+    assert post("/telegram/events", {"events": 1}, t)[0] == 400 and post("/telegram/events", {"events": False}, t)[1]["events"] is False
+    event("doom_arena")
+    assert len(new()) == 5
     # by hand: anything gets an answer, the code works without /start; guessing is stopped
     post("/telegram/stop", token=t)
     chat("hello", 55), chat("/start", 55)
@@ -480,6 +499,8 @@ def page_test(p):
     expect(page.locator("#telegram-silent")).to_be_checked()
     page.click("#telegram-test")
     expect(page.locator("#telegram-say")).to_contain_text("Sent")
+    page.click("#telegram-events-row")
+    expect(page.locator("#telegram-say")).to_have_text("Saved.")
     page.click("#telegram-silent-row")
     expect(page.locator("#telegram-say")).to_have_text("Saved.")
     if SHOTS:

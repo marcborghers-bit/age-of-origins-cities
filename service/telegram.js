@@ -5,6 +5,9 @@ import { Fail, paid, pays } from './pay.js';
 import { words } from './words.js';
 
 const MIN = 6e4, SILENT = 20 * MIN, OLD = 24 * 60 * MIN, CODE = 15 * MIN, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // silent for longer than OLD: no use to warn any more
+// Special events, with their names in the game; a bot sends the key (bot/events.py there). DAILY: on for a whole game day.
+const EVENTS = { elite_wars: 'Elite Wars', zombie_uprise: 'Zombie Uprise', doom_arena: 'Doom Arena', iron_grip: "Doom's Iron Grip", mother_of_doom: 'Mother of Doom' };
+const DAILY = ['iron_grip', 'mother_of_doom'];
 const PROBLEMS = ['game', 'emulator', 'login', 'silent'];
 
 export const on = env => !!env.TELEGRAM_TOKEN;
@@ -20,7 +23,7 @@ async function telegram(env, method, params = {}) {
   if (!body.ok) { console.error('Telegram', method, r.status, body.description); throw Object.assign(new Fail(502, 'telegram'), { blocked: r.status === 403 }) }
   return body.result;
 }
-const say = (env, chat, text) => telegram(env, 'sendMessage', { chat_id: chat, text });
+const say = (env, chat, text, quiet) => telegram(env, 'sendMessage', { chat_id: chat, text, ...(quiet && { disable_notification: true }) });
 const forget = (env, chat) => env.DB.prepare('UPDATE account SET telegram = NULL WHERE telegram = ?').bind(chat).run();
 
 // one message for a problem; `was` = what the player knew, so that two calls at the same time send one
@@ -52,6 +55,26 @@ export async function status(env, b, key, owner) {
   return {};
 }
 
+// from the bot when an event starts: {event, city}. One message, also when several bots of the player see it.
+// Those of a whole day start in the night in Europe: they come without a sound.
+export async function event(env, b, key, owner) {
+  const { id } = await owner(env, key), name = Object.hasOwn(EVENTS, b.event) && EVENTS[b.event], daily = DAILY.includes(b.event), t = Date.now();
+  if (!name) throw new Fail(400, 'event');
+  const a = await env.DB.prepare('SELECT telegram, lang, events FROM account WHERE id = ?').bind(id).first();
+  if (!on(env) || !a.telegram || !a.events) return {};
+  const city = daily ? '' : String(b.city ?? '').replace(/[\p{C}"\\<>]/gu, '').slice(0, 30), row = [id, b.event, city];
+  const [, r] = await env.DB.batch([env.DB.prepare('DELETE FROM event WHERE account = ? AND at < ?').bind(id, t - 30 * 24 * 60 * MIN),
+    env.DB.prepare('INSERT INTO event VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET at = ?4 WHERE at < ?5').bind(...row, t, t - (daily ? 20 : 1) * 60 * MIN)]);
+  if (!r.meta.changes) return {};
+  try { await say(env, a.telegram, '📣 ' + words(a.lang, daily ? 'today' : city ? 'started_in' : 'started').replace(/\{(\d)\}/g, (_, i) => [name, city][i]), daily) }
+  catch (e) {
+    await env.DB.prepare('DELETE FROM event WHERE account = ? AND event = ? AND city = ?').bind(...row).run(); // the bot tries again
+    if (!e.blocked) throw e;
+    await forget(env, a.telegram);
+  }
+  return {};
+}
+
 // every 5 minutes: bots that should run but are not heard from. Not when all cities of the player are paused.
 export async function silence(env) {
   if (!on(env)) return;
@@ -63,7 +86,7 @@ export async function silence(env) {
   for (const b of results.filter(b => !pays(env) || paid(b)).slice(0, 10)) await warn(env, b.hash, b.telegram, b.lang, '', 'silent');
 }
 
-const show = me => ({ on: !!me.telegram, silent: !!me.silent });
+const show = me => ({ on: !!me.telegram, silent: !!me.silent, events: !!me.events });
 export const state = (env, me) => on(env) ? show(me) : null; // null = not offered
 
 export const TELEGRAM = {
@@ -86,6 +109,11 @@ export const TELEGRAM = {
     if (typeof b.silent !== 'boolean') throw new Fail(400, 'telegram');
     await env.DB.prepare('UPDATE account SET silent = ? WHERE id = ?').bind(+b.silent, me.id).run();
     return { ...show(me), silent: b.silent };
+  },
+  async '/telegram/events'(env, b, me) {
+    if (typeof b.events !== 'boolean') throw new Fail(400, 'telegram');
+    await env.DB.prepare('UPDATE account SET events = ? WHERE id = ?').bind(+b.events, me.id).run();
+    return { ...show(me), events: b.events };
   },
   async '/telegram/test'(env, b, me) {
     if (!on(env) || !me.telegram) throw new Fail(400, 'telegram');
