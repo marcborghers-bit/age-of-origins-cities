@@ -1,5 +1,5 @@
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, problems, total } from './schema.js';
+import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -302,12 +302,9 @@ setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused =
 /* ---- the form, drawn from schema.js ---- */
 // The overview has all switches; each section has its own tab. Only the open tab is drawn, from city.config.
 const OVERVIEW = 'Overview', DETAILS = 'City details', PURCHASE = 'Purchase';
-const isSwitch = f => f.type === 'task' || f.path === 'world_battle.troops_home';
-const isOn = f => f.type === 'task' ? city.config.tasks.includes(f.key) : city.config.world_battle.troops_home;
-function turn(f, v) {
-  if (f.type === 'task') city.config.tasks = TASKS.filter(k => k === f.key ? v : city.config.tasks.includes(k));
-  else city.config.world_battle.troops_home = v;
-}
+const isSwitch = f => f.type === 'task' || f.main;
+const isOn = f => get(city.config, f.path ?? 'task.' + f.key);
+const turn = (f, v) => put(city.config, f.path ?? 'task.' + f.key, v);
 function tabs() {
   const all = [OVERVIEW, ...SECTIONS.map(s => s.title), DETAILS, ...me.pay ? [PURCHASE] : []], ids = { [DETAILS]: ['tab-details', 'details'], [PURCHASE]: ['tab-purchase', 'plan'] };
   $('tabs').replaceChildren(...all.map((title, i) => {

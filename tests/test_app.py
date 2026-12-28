@@ -554,12 +554,20 @@ def page_test(p):
     expect(page.locator("#say")).to_have_text("Saved")
     # the overview: every switch, and the way to its settings
     view = section("Overview")
-    expect(view.get_by_role("switch")).to_have_count(25)
+    expect(view.get_by_role("switch")).to_have_count(28)
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 6 on")
     view.get_by_label("Take the daily login reward").check()
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 6 on")
     view.get_by_text("Keep the troops home").click()
     expect(page.locator('[data-tab="World battle"]')).to_have_attribute("aria-selected", "true")
+    page.click('[data-tab="Overview"]')
+    view.get_by_text("Stop during Zombie Uprise").click()  # its day, time and length
+    view = section("Special events")
+    view.get_by_label("Stop during Zombie Uprise").check()
+    view.get_by_label("Starts at").nth(1).select_option("20:30")
+    view.get_by_label("Day", exact=True).nth(1).select_option("Thursday")
+    view.get_by_label("Stop for").nth(1).fill("90")
+    shot("2-events")
     page.focus('[data-tab="World battle"]')
     page.keyboard.press("Home")
     expect(page.locator('[data-tab="Overview"]')).to_be_focused()
@@ -717,6 +725,8 @@ def page_test(p):
         assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
         assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
         assert s["v"] == 2 and "daily_login" in s["tasks"]
+        assert s["event_pause"] == {"elite_wars": False, "doom_arena": False, "doom_day": 7, "doom_at": 840, "doom_minutes": 60,
+                                    "zombie_uprise": True, "zombie_day": 3, "zombie_at": 1230, "zombie_minutes": 90}, s["event_pause"]
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]
     if SHOTS:
         (SHOTS / "cities.json").write_text(json.dumps(got))

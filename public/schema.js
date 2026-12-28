@@ -13,11 +13,14 @@ export const LOGINS = [['', 'Not filled in'], ['facebook', 'Facebook'], ['google
 
 const RES = [['food', 'Food'], ['oil', 'Oil'], ['steel', 'Steel'], ['mineral', 'Minerals']];
 const ROMAN = ['All levels', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const HALF_HOURS = Array.from({ length: 48 }, (_, i) => [i * 30, `${i >> 1}:${i % 2 ? 30 : '00'}`]); // minutes after 0:00
 export const KINDS = ['Camp', 'Factory', 'Workshop'];
 
 // The texts are in English here; words.js has the other languages.
 const task = (key, label, help) => ({ type: 'task', key, label, help });
 const bool = (path, def, label, help) => ({ type: 'bool', path, def, label, help });
+const main = (...x) => ({ ...bool(...x), main: true }); // a switch of its own, also on the overview
 const int = (path, def, min, max, label, after = '') => ({ type: 'int', path, def, min, max, label, after });
 const pick = (path, def, label, options) => ({ type: 'pick', path, def, label, options });
 const many = (path, def, label, options) => ({ type: 'many', path, def, label, options });
@@ -89,8 +92,15 @@ export const SECTIONS = [
     task('deep_mining', 'Deep mining', 'Takes the best mine that nobody holds. Never attacks players.'),
     int('deep_mining.collect_after', 12, 1, 48, 'Collect from the mine after', 'hours')] },
   { title: 'World battle', note: 'Every second Sunday, when two worlds fight.', items: [
-    bool('world_battle.troops_home', false, 'Keep the troops home', 'Calls back the fleets and sends none until it is over.'),
+    main('world_battle.troops_home', false, 'Keep the troops home', 'Calls back the fleets and sends none until it is over.'),
     task('shield', 'Keep a Peace Shield up', 'Uses free charges first, then shields from your bag.')] },
+  { title: 'Special events', note: 'The whole bot stops 5 minutes before the event, also for your other cities, and goes on by itself afterwards. So it does not throw you out while you play.', items: [
+    main('event_pause.elite_wars', false, 'Stop during Elite Wars', 'The bot reads the start in the game and goes on 50 minutes after it. Only with the game in English.'),
+    ...[['doom_arena', 'doom', 'Stop during Doom Arena'], ['zombie_uprise', 'zombie', 'Stop during Zombie Uprise']].flatMap(([event, name, label]) => [
+      main('event_pause.' + event, false, label, 'The game does not tell the bot when, so fill in when your alliance does it.'),
+      pick(`event_pause.${name}_day`, 7, 'Day', [[7, 'Every day'], ...DAYS.map((d, i) => [i, d])]),
+      pick(`event_pause.${name}_at`, 840, 'Starts at (server time, the game day starts at 0:00)', HALF_HOURS),
+      int(`event_pause.${name}_minutes`, 60, 10, 240, 'Stop for', 'minutes')])] },
 ];
 export const ITEMS = SECTIONS.flatMap(s => s.items);
 // the order in which the bot runs them
