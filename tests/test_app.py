@@ -487,7 +487,9 @@ def page_test(p):
     expect(page.locator("#secret")).to_be_visible()
     code = page.inner_text("#secret-value")
     page.click("#secret-close")
-    # first city
+    # first city, after a look at the prices
+    section("Purchase")
+    page.click("#cities .add")
     page.click("#save")
     expect(page.locator("#say")).to_contain_text("name of the city")
     page.fill("#city-name", "Bravo")

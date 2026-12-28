@@ -185,7 +185,7 @@ function open(c, stay = false) { // stay: on the tab with the details
 }
 function list() {
   $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(me.pay?.places && me.pay.unpaid.includes(c.id) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
-    button(!city.id, () => city.id && go(null), t(me.cities.length ? 'Add a city' : 'Your first city')));
+    button(!city.id, () => city.id ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
   $('cities').lastChild.classList.add('add');
 }
 const button = (current, onclick, ...kids) => el('button', { type: 'button', onclick, ...(current && { 'aria-current': 'true' }) }, ...kids);
