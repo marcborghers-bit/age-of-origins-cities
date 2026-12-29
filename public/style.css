@@ -96,4 +96,4 @@ output{display:block;font:18px/1.4 ui-monospace,Consolas,monospace;overflow-wrap
 #help dl{margin:0 0 12px}#help dt{font-weight:600;margin-top:12px}#help dd{margin:2px 0 0}#help .commands dt,#help code{font-family:ui-monospace,Consolas,monospace}
 #help details{border-top:1px solid var(--line)}#help summary{cursor:pointer;padding:10px 0;font-weight:600}#help details dl{padding-left:18px}#help details .note{padding-left:18px;margin:0}
 #help table{border-collapse:collapse;width:100%;max-width:480px;margin:4px 0 14px;font-variant-numeric:tabular-nums}#help th,#help td{text-align:right;padding:7px 0 7px 12px;border-bottom:1px solid var(--line)}#help th:first-child{text-align:left;padding-left:0}#help tbody th{font-weight:400}
-@media(max-width:480px){#help nav ul{columns:1}}
+@media(max-width:480px){#help nav ul{columns:1}header h1{font-size:19px;flex:none;width:min-content}header,header div{gap:8px}#help-open{flex:none;justify-content:center;width:32px;padding:0;font-size:0;text-decoration:none}#help-open::after{content:"?";font-size:18px;line-height:28px;width:30px;text-align:center;border:1px solid #8d9686;border-radius:50%}}
