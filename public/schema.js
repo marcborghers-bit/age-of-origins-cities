@@ -78,7 +78,7 @@ export const SECTIONS = [
     task('alliance_gifts', 'Collect the alliance gifts', 'Looks every half hour.'),
     task('alliance_decoration', 'Donate to the Alliance Decoration', 'Only when it is free. Looks every hour.'),
     task('officer_recruit', 'Recruit an officer when it is free', 'Only while the icon Recruit shows in your city, one officer each time.'),
-    task('island_visit', 'Visit the first island in the list', 'Once per game day. The bot cannot do this yet, and skips it until then.'),
+    task('island_visit', 'Visit the first island in the list', 'Once per game day.'),
     task('antique_explore', 'Explore antiques', 'Only the free explorations.')] },
   { title: 'Alliance', items: [
     task('alliance_help', 'Help the alliance', 'Presses Help All.'),
