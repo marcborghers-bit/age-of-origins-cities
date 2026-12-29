@@ -4,8 +4,6 @@
 // /bot/commands and gives the outcome at /bot/command (bot/orders.py there).
 import { COMMANDS, NAMES, explain } from '../public/commands.js';
 import { ITEMS, SECTIONS, TASKS, clean, get, problems, put } from '../public/schema.js';
-import { MORE } from '../public/words-more.js';
-import { WORDS as PAGE } from '../public/words.js';
 import { change } from './change.js';
 import { Fail, NTH, covers, pays, refresh } from './pay.js';
 import { forget, say, telegram } from './telegram.js';
@@ -23,11 +21,23 @@ const FAILS = ['switch', 'login', 'game']; // could not switch, logged out, the 
 const ALSO = { schild: 'shield', start: 'help' };
 
 const fill = (text, ...x) => text.replace(/\{(\d)\}/g, (_, i) => x[i]);
+// The texts of the page, read from its own files: far too large to have in the Worker as well. English if that fails.
+let PAGE = {};
+async function pageWords(env) {
+  if (Object.keys(PAGE).length) return;
+  try {
+    const all = await Promise.all(['words.js', 'words-more.js'].map(async f => {
+      const text = await (await env.ASSETS.fetch('https://page/' + f)).text(), begin = text.indexOf(' = {') + 3;
+      return JSON.parse(text.slice(begin, text.lastIndexOf('}')).replace(/,\s*$/, '') + '}');
+    }));
+    PAGE = Object.assign({}, ...all);
+  } catch (e) { console.error('The texts of the page', e) }
+}
 // a text of the page in this language; a list is a text with parts, as in public/lang.js
 const page = (lang, text, ...parts) => {
   if (Array.isArray(text)) return page(lang, text[0], ...text.slice(1).map(x => page(lang, x)));
   const i = Object.keys(WORDS).indexOf(lang) - 1;
-  return fill(i < 0 ? text : (PAGE[text] ?? MORE[text])?.[i] ?? text, ...parts);
+  return fill(i < 0 ? text : PAGE[text]?.[i] ?? text, ...parts);
 };
 const hours = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` };
 
@@ -53,6 +63,7 @@ export async function command(env, chat, text, sent, from) {
   const name = word?.toLowerCase(), what = Object.hasOwn(ALSO, name) ? ALSO[name] : name;
   if (what === 'help' || !COMMANDS.some(c => c[0] === what)) { await menu(env, chat, lang); return { answers: [help(lang)] } }
   if (sent && Date.now() - sent > LATE) return one('late');
+  await pageWords(env);
 
   const { results: cities } = await env.DB.prepare(`SELECT * FROM (SELECT id, account, name, name_key, nation, chosen, paused, config, ${NTH} FROM city)
     WHERE account IN (SELECT id FROM account WHERE telegram = ?) ORDER BY name_key, nation`).bind(chat).all();
@@ -192,6 +203,7 @@ async function finish(env, id, how, facts = {}) {
   if (!m || QUIET.includes(m.kind)) return !!m;
   const a = await env.DB.prepare('SELECT * FROM account WHERE id = ?').bind(m.account).first();
   if (!a?.telegram) return false;
+  await pageWords(env);
   try {
     const { results } = await env.DB.prepare(`SELECT id, name, paused, chosen, ${NTH} FROM city WHERE account = ? ORDER BY name_key, nation`).bind(m.account).all();
     const cities = results.map(c => ({ ...c, free: !pays(env) || covers(a, c) }));

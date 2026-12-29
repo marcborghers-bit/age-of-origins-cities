@@ -588,6 +588,7 @@ def command_test():
     for lang in ("de", "fr", "nl", "it", "es", "en"):
         post("/lang", {"lang": lang}, t)
         got = says("/settings farm")
+        assert ("Gather resources" in "\n".join(got)) == (lang == "en"), got
         assert sum(map(len, got)) > 2000 and all(len(x) < 4000 for x in got), (lang, list(map(len, got)))
     tasks = lambda: {c["name"]: c["config"]["tasks"] for c in post("/me", token=t)[1]["cities"]}
     assert "Off: Explore antiques (Drifter, Farm)" in says("/off antiques")[0] and tasks() == {"Farm": ["gather"], "Drifter": ["gather"]}

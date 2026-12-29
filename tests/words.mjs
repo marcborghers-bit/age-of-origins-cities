@@ -28,6 +28,10 @@ add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', PURCHASE = '(.*)';/m)
 const same = new Set(['City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
   'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',
   'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']), marks = s => (s.match(/\{\d\}/g) ?? []).sort().join();
+for (const f of ['words.js', 'words-more.js']) { // service/commands.js reads them as JSON
+  const text = read(f);
+  JSON.parse(text.slice(text.indexOf(' = {') + 3, text.lastIndexOf('}')).replace(/,\s*$/, '') + '}');
+}
 let bad = 0;
 const say = (...x) => { bad++; console.log(...x) };
 for (const text of need) if (!Object.hasOwn(WORDS, text) && !same.has(text)) say('missing:', JSON.stringify(text));
