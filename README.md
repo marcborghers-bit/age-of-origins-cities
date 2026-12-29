@@ -58,6 +58,10 @@ Players can also send commands there: `public/commands.js` has the list with the
 
 `GET /download` gives the installer of the bot, without a login, and the page shows a button for it. It comes from the KV namespace `RELEASES`: the pieces `setup:<version>:0` and on (at most 25 MiB each), then `setup` = `{version, sha256, size, parts}`. Without `setup` there is no button and `/download` gives 404. The build of the bot, in its own repository, publishes it.
 
+## Help
+
+`/help` (`public/help.html`, `help.js`, `help-words.js`) explains the site and the bot to players, in every language. The tasks, commands and prices there come from the lists the site uses, so they stay right by themselves. The steps to install the program show only once it can be downloaded (`setup` in KV). Change `help-words.js` when the site or the bot starts to work differently.
+
 ## Languages
 
 English, German, French, Dutch, Italian and Spanish. The page starts in the language of the browser; the choice is kept with the account and is also used for Telegram and the payment page. `public/words.js` has the texts of the page with the English one as key, `service/words.js` those on Telegram. Names from the game stay English, because the bot needs the game in English. `node tests/words.mjs` tells what is missing.

@@ -89,3 +89,11 @@ output{display:block;font:18px/1.4 ui-monospace,Consolas,monospace;overflow-wrap
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #commands summary{cursor:pointer;padding:8px 0}#commands dl{margin:0}#commands dt{font-family:ui-monospace,monospace;font-weight:600;margin-top:10px}#commands dd{margin:2px 0 0}
+#help-open{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:#fff;font-weight:600}header h1 a{display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none}
+#help{max-width:792px}#help .big{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:12px 0 16px}#help a{color:inherit}#help .card{margin-bottom:16px;scroll-margin-top:12px}#help .card>:last-child{margin-bottom:0}
+#help nav ul{columns:2;column-gap:24px;list-style:none;padding:0;margin:4px 0 0}#help nav a{display:inline-block;padding:8px 0}
+#help section ul,#help section ol{max-width:none;margin:0 0 12px;padding-left:24px}#help section ul{list-style:disc}#help section ol{list-style:decimal}#help section li{display:list-item;border:0;margin-bottom:8px;padding-left:4px}
+#help dl{margin:0 0 12px}#help dt{font-weight:600;margin-top:12px}#help dd{margin:2px 0 0}#help .commands dt,#help code{font-family:ui-monospace,Consolas,monospace}
+#help details{border-top:1px solid var(--line)}#help summary{cursor:pointer;padding:10px 0;font-weight:600}#help details dl{padding-left:18px}#help details .note{padding-left:18px;margin:0}
+#help table{border-collapse:collapse;width:100%;max-width:480px;margin:4px 0 14px;font-variant-numeric:tabular-nums}#help th,#help td{text-align:right;padding:7px 0 7px 12px;border-bottom:1px solid var(--line)}#help th:first-child{text-align:left;padding-left:0}#help tbody th{font-weight:400}
+@media(max-width:480px){#help nav ul{columns:1}}

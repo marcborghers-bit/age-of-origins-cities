@@ -10,7 +10,8 @@ send /city '{"name":"Check","nation":1,"config":{"tasks":["gather"]}}' | jq -e '
 ID=$(send /me '{}' | jq -er '.cities[0].id')
 send /city/pause "{\"id\":\"$ID\",\"minutes\":null}" | jq -e '.paused == -1' > /dev/null
 send /lang '{"lang":"nl"}' > /dev/null && send /me '{}' | jq -e '.lang == "nl"' > /dev/null
-for f in app.js lang.js schema.js style.css words.js words-more.js; do curl -sS --fail-with-body "$S/$f" | cmp - "$(dirname "$0")/../public/$f"; done
+curl -sS --fail-with-body "$S/help" | cmp - "$(dirname "$0")/../public/help.html"
+for f in app.js help.js help-words.js lang.js schema.js style.css words.js words-more.js; do curl -sS --fail-with-body "$S/$f" | cmp - "$(dirname "$0")/../public/$f"; done
 KEY=$(send /key '{}' | jq -er .key)
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" "$S/bot/cities" | jq -e '.all == false and (.cities | length) == 1' > /dev/null
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" -d "{\"id\":\"$ID\",\"age\":0,\"changes\":{\"task.heal\":[false,true]}}" "$S/bot/city" | jq -e '.kept == []' > /dev/null

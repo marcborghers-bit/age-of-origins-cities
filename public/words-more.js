@@ -1,5 +1,6 @@
 // Texts that came later, as in words.js. That file is large, so it only changes when a text in it changes.
 export const MORE = {
+"Help": ["Hilfe", "Aide", "Help", "Aiuto", "Ayuda"],
 "Commands for the bot": ["Befehle für den Bot", "Commandes pour le bot", "Commando's voor de bot", "Comandi per il bot", "Comandos para el bot"],
 "Send these to City Watch on Telegram once it is connected. Farm stands for the name of your city. They reach only your own cities and never spend gold.": ["Schick sie an City Watch auf Telegram, sobald es verbunden ist. Farm steht für den Namen deiner Stadt. Sie gelten nur für deine eigenen Städte und geben nie Gold aus.", "Envoie-les à City Watch sur Telegram une fois connecté. Farm remplace le nom de ta ville. Elles ne concernent que tes propres villes et ne dépensent jamais d'or.", "Stuur ze naar City Watch op Telegram zodra het gekoppeld is. Farm staat voor de naam van je stad. Ze werken alleen voor je eigen steden en geven nooit goud uit.", "Inviali a City Watch su Telegram quando è collegato. Farm sta per il nome della tua città. Valgono solo per le tue città e non spendono mai oro.", "Envíalos a City Watch en Telegram cuando esté conectado. Farm es el nombre de tu ciudad. Solo afectan a tus propias ciudades y nunca gastan oro."],
 "Daily": ["Täglich", "Quotidien", "Dagelijks", "Ogni giorno", "Diario"],

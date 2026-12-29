@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
+import { BACK, CONTENTS, HELP, INTRO, TITLE } from '../public/help-words.js';
 import { MORE } from '../public/words-more.js';
 
 const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On', 'Your account is free. Other players pay these prices:',
@@ -34,6 +35,14 @@ for (const f of ['words.js', 'words-more.js']) { // service/commands.js reads th
 }
 let bad = 0;
 const say = (...x) => { bad++; console.log(...x) };
+// the help page: six languages, the same names of buttons in each, and only names that the site has
+const names = s => (s.match(/\{[^}]+\}/g) ?? []).sort().join(), help = x => {
+  if (!Array.isArray(x)) return typeof x === 'object' && Object.values(x).forEach(help);
+  if (typeof x[0] !== 'string' || x.some(y => typeof y !== 'string')) return x.forEach(help);
+  if (x.length !== 6 || x.some(y => !y || names(y) !== names(x[0]) || y.split('*').length !== x[0].split('*').length || y.split('`').length !== x[0].split('`').length)) say('help, not complete:', JSON.stringify(x[0]));
+  for (const [, name] of x[0].matchAll(/\{([^}]+)\}/g)) if (!Object.hasOwn(WORDS, name)) say('help, no such button:', name);
+};
+help([INTRO, TITLE, BACK, CONTENTS]); HELP.forEach(s => { help(s.title); s.parts.forEach(p => typeof p === 'string' || help(p)) });
 for (const text of need) if (!Object.hasOwn(WORDS, text) && !same.has(text)) say('missing:', JSON.stringify(text));
 for (const [text, all] of Object.entries(WORDS)) {
   if (!need.has(text) && !left.has(text)) say('not used:', JSON.stringify(text));

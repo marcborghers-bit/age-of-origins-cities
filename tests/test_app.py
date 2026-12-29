@@ -653,6 +653,47 @@ def kv(key, value, path=None):
     subprocess.run([*WRANGLER, "kv", "key", "put", key, *([value] if path is None else ["--path", str(path)]), "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 
 
+def help_test(p):
+    """The help page: all parts, the languages, the program for Windows only when it is there, on a phone too."""
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+    page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-GB")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.context.route("**/setup", lambda r: r.fulfill(json={}))  # does not count for the limit of calls
+    page.goto(PAGE)
+    with page.expect_popup() as opened:
+        page.click("#help-open")
+    opened.value.wait_for_url("**/help")
+    opened.value.close()
+    page.goto(PAGE + "/help")
+    expect(page.locator("#help section")).to_have_count(9)
+    expect(page.locator("#computer")).to_contain_text("cannot be downloaded yet")
+    expect(page.locator("#computer ol")).to_have_count(0)
+    expect(page.locator("#tasks dt")).to_have_count(29)
+    expect(page.locator("#telegram dl")).to_contain_text("/shield Farm")
+    expect(page.locator("#pay table")).to_contain_text("€7.50")
+    page.select_option("#lang", "nl")
+    expect(page.locator("#start")).to_contain_text("Klik op Opslaan als je klaar bent")
+    page.click("#tasks summary >> nth=0")
+    expect(page.locator("#tasks")).to_contain_text("Stuurt vrije vloten")
+    page.route("**/setup", lambda r: r.fulfill(json={"version": "1.0.0", "size": 104857600}))
+    page.goto(PAGE + "/help?x#trouble")  # keeps the language, opens at that part
+    expect(page.locator("#computer ol li")).to_have_count(5)
+    expect(page.locator("#trouble")).to_be_in_viewport()
+    for width in (1100, 390, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        for lang in ("en", "de", "fr", "nl", "it", "es"):
+            page.select_option("#lang", lang)
+            expect(page.locator("html")).to_have_attribute("lang", lang)
+            if SHOTS:
+                page.screenshot(path=SHOTS / f"help-{width}-{lang}.png", full_page=True)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"help is too wide: {width} {lang}"
+            assert not page.evaluate("/[{}*`]|undefined/.test(document.getElementById('help').innerText)"), lang
+    assert not errors, errors
+    browser.close()
+
+
 def page_test(p):
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
     page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-GB")
@@ -1076,6 +1117,7 @@ try:
             time.sleep(1)
     with sync_playwright() as p:
         page_test(p)
+        help_test(p)
     service_test()
     address = "10.0.0.3"
     link_test()
