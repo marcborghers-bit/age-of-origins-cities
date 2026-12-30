@@ -1,6 +1,6 @@
 import { COMMANDS, explain } from './commands.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, clean, get, problems, put, total } from './schema.js';
+import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, battle, clean, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -357,7 +357,7 @@ function section(s) {
       body.push(toggle(f, on, v => { turn(f, v); mine.forEach(p => p.classList.toggle('off', !v)) }));
     } else {
       const p = field(f);
-      p.classList.toggle('off', !on); parts.push(p); body.push(p);
+      if (!f.always) { p.classList.toggle('off', !on); parts.push(p) } body.push(p);
     }
   }
   return body;
@@ -372,16 +372,19 @@ function choose(options, value, change, id) {
   s.selectedIndex = Math.max(0, options.findIndex(o => o[0] === value));
   return s;
 }
-function number(value, min, max, change, id) {
-  const i = el('input', { id, type: 'number', inputMode: 'numeric', min, max, value, oninput: () => { if (i.value !== '') change(Number(i.value)); touch() } });
-  i.onchange = () => { const v = Math.min(max, Math.max(min, Math.round(Number(i.value) || min))); i.value = v; change(v) };
+// usual: this setting may stay empty (null), and then the bot does what its window says; usual is shown as an example
+function number(value, min, max, change, id, usual) {
+  const i = el('input', { id, type: 'number', inputMode: 'numeric', min, max, value: value ?? '', ...(usual && { placeholder: usual }), oninput: () => { if (i.value !== '') change(Number(i.value)); touch() } });
+  i.onchange = () => { if (usual && i.value === '' && !i.validity.badInput) return change(null); const v = Math.min(max, Math.max(min, Math.round(Number(i.value) || min))); i.value = v; change(v) };
   return i;
 }
 const check = (label, checked, change) => { const i = el('input', { type: 'checkbox', checked, onchange: () => { change(i.checked); touch() } }); return el('label', { className: 'check' }, i, t(label)) };
 function field(f) {
   const [a, b] = f.path.split('.'), get = () => city.config[a][b], set = v => { city.config[a][b] = v }, id = 'f' + ++ids;
   if (f.type === 'bool') return toggle(f, get(), set);
-  if (f.type === 'int') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), number(get(), f.min, f.max, set, id), f.after ? t(f.after) : null);
+  if (f.type === 'int') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), number(get(), f.min, f.max, set, id, f.usual), f.after ? t(f.after) : null);
+  if (f.type === 'week') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), choose([...get() === null ? [[null, '–']] : [], ...[0, 1].sort((a, b) => battle(a) - battle(b)).map(w =>
+    [w, battle(w).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })])], get(), set, id), t(f.after));
   if (f.type === 'pick') return el('div', { className: 'row' }, el('label', { htmlFor: id }, t(f.label)), choose(f.options, get(), set, id));
   if (f.type === 'many') return el('fieldset', {}, el('legend', {}, t(f.label)), el('div', { className: 'checks' }, ...f.options.map(([k, name]) =>
     check(name, get().includes(k), v => set(f.options.map(o => o[0]).filter(x => x === k ? v : get().includes(x)))))));
@@ -465,7 +468,7 @@ $('key-new').onclick = async () => {
     if (me.bot && !await ask(t('Make a new key? The old one stops working right away.'), t('Make a new key'))) return;
     const { key } = await call('/key');
     me.bot = true; keyText();
-    secret(t('Your bot key'), t('Paste this in the settings window of the bot, on the page Online cities. It is shown once. Keep it to yourself.'), key);
+    secret(t('Your bot key'), t('Paste this in the settings window of the bot, on the page Cities. It is shown once. Keep it to yourself.'), key);
   } catch (err) { $('account-say').textContent = message(err) }
 };
 $('unlink').onclick = async () => {

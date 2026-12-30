@@ -3,7 +3,7 @@
 // Settings and pauses are changed here. For the rest a row in `command` waits for the bot, which asks for them at
 // /bot/commands and gives the outcome at /bot/command (bot/orders.py there).
 import { COMMANDS, NAMES, explain } from '../public/commands.js';
-import { ITEMS, SECTIONS, TASKS, clean, get, problems, put } from '../public/schema.js';
+import { ITEMS, SECTIONS, TASKS, battle, clean, get, problems, put } from '../public/schema.js';
 import { change } from './change.js';
 import { Fail, NTH, covers, pays, refresh } from './pay.js';
 import { forget, say, telegram } from './telegram.js';
@@ -153,6 +153,8 @@ function list(lang, name, config) {
   const value = f => {
     const v = f.type === 'task' ? config.tasks.includes(f.key) : get(config, f.path), label = k => p(f.options.find(o => o[0] === k)[1]);
     if (typeof v === 'boolean') return v;
+    if (v === null) return '-'; // the bot has not told it yet
+    if (f.type === 'week') return battle(v).toLocaleDateString(lang || 'en', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
     if (f.type === 'int') return `${v}${f.after ? ' ' + p(f.after) : ''}`;
     if (f.type === 'pick') return label(v);
     return (f.type === 'buildings' ? v.filter(b => b.enabled).map(b => b.name) : v.map(label)).join(', ') || '-';

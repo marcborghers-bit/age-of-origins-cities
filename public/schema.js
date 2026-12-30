@@ -22,6 +22,8 @@ const task = (key, label, help) => ({ type: 'task', key, label, help });
 const bool = (path, def, label, help) => ({ type: 'bool', path, def, label, help });
 const main = (...x) => ({ ...bool(...x), main: true }); // a switch of its own, also on the overview
 const int = (path, def, min, max, label, after = '') => ({ type: 'int', path, def, min, max, label, after });
+// How often a task runs, in minutes. null: not known here yet; the bot then keeps its own time and tells it (bot/online.py, tell).
+const every = (task, usual) => ({ ...int(task + '.interval', null, 1, 1440, 'Runs every', 'minutes'), usual });
 const pick = (path, def, label, options) => ({ type: 'pick', path, def, label, options });
 const many = (path, def, label, options) => ({ type: 'many', path, def, label, options });
 const order = (path, def, label, options) => ({ type: 'order', path, def, label, options });
@@ -29,6 +31,7 @@ const order = (path, def, label, options) => ({ type: 'order', path, def, label,
 export const SECTIONS = [
   { title: 'Gathering', items: [
     task('gather', 'Gather resources', 'Sends free fleets to resources on the world map.'),
+    every('gather', 10),
     bool('gather.daily_goals', true, 'Daily goals first', 'First 25,000 food, 25,000 oil, 5,000 steel and 2,500 minerals.'),
     order('gather.resources', ['food', 'oil', 'steel', 'mineral', 'ore'], 'What to gather, most wanted first', [...RES, ['gold', 'Gold'], ['ore', 'Power ore']]),
     bool('gather.prefer_alliance_mines', true, 'Alliance mines first', 'Only mines where nobody is gathering.'),
@@ -39,6 +42,7 @@ export const SECTIONS = [
     pick('gather.max_troop_level', 0, 'Use troops up to level', ROMAN.map((t, i) => [i, t]))] },
   { title: 'Monsters', items: [
     task('monsters', 'Attack monsters', 'Goes one level up after each win.'),
+    every('monsters', 5),
     int('monsters.armies', 1, 1, 5, 'Armies at the same time'),
     int('monsters.min_level', 1, 1, 35, 'From level'),
     int('monsters.max_level', 5, 1, 35, 'To level'),
@@ -57,15 +61,18 @@ export const SECTIONS = [
     pick('ruins_rally.minutes', 5, 'My own rally waits', [[5, '5 minutes'], [10, '10 minutes'], [30, '30 minutes']])] },
   { title: 'Troops', items: [
     task('recruit', 'Train troops', 'Collects finished troops and trains new ones.'),
+    every('recruit', 10),
     { type: 'buildings', path: 'recruit.buildings', label: 'Buildings' },
     bool('recruit.speedups', false, 'Finish trainings with speedups', 'Only speedups you already have. Uses resources faster.'),
     ...[['r', 'Recruitment', [300, 20, 5, 2]], ['g', 'General', [30, 0, 0, 0]]].flatMap(([k, name, def]) =>
       [[5, '5 min'], [60, '1 hour'], [120, '2 hours'], [480, '8 hours']].map(([m, t], i) =>
         int(`recruit.${k}${m}`, def[i], 0, 999, ['{0} speedup, {1}', name, t], 'per day at most'))),
     int('recruit.speedup_waste', 30, 0, 480, 'Waste at most', 'minutes per training'),
-    task('heal', 'Heal wounded troops', 'Costs resources.')] },
+    task('heal', 'Heal wounded troops', 'Costs resources.'),
+    every('heal', 10)] },
   { title: 'City resources', items: [
     task('collect', 'Collect from the buildings in the city'),
+    every('collect', 30),
     many('collect.resources', RES.map(r => r[0]), 'From', [['food', 'Farms'], ['oil', 'Refineries'], ['steel', 'Steel mills'], ['mineral', 'Mineral mines']]),
     task('harvest', 'Use the Harvest skill', 'Only if you have learned it.'),
     task('market_sell', 'Sell at the Black Market', 'Sells for Cash, once per refresh of the market.'),
@@ -79,23 +86,31 @@ export const SECTIONS = [
     task('alliance_decoration', 'Donate to the Alliance Decoration', 'Only when it is free. Looks every hour.'),
     task('officer_recruit', 'Recruit an officer when it is free', 'Only while the icon Recruit shows in your city, one officer each time.'),
     task('island_visit', 'Visit the first island in the list', 'Once per game day.'),
-    task('antique_explore', 'Explore antiques', 'Only the free explorations.')] },
+    task('antique_explore', 'Explore antiques', 'Only the free explorations.'),
+    task('iron_grip', "Attack Doom's Iron Grip", 'Every Tuesday: the 10 attacks, one at a time, with healing in between. Gathering, monsters and ruins wait for it, 3 hours at most.'),
+    task('tyrannosaurus', 'Join the dino rallies (Tyrannosaurus Invasion)', "Every Wednesday: keeps the game's Auto-Join on until you have all 10 rewards. One fleet stays home for it.")] },
   { title: 'Alliance', items: [
     task('alliance_help', 'Help the alliance', 'Presses Help All.'),
+    every('alliance_help', 2),
     task('alliance_donate', 'Donate to alliance technology', 'Donates steel.'),
+    every('alliance_donate', 60),
     int('alliance_donate.max_donations', 20, 1, 50, 'Donations each time, at most'),
     task('alliance_institute', 'Give Tech Chips to the Alliance Institute'),
     int('alliance_institute.max_chips', 50, 1, 50, 'Tech Chips per day, at most'),
     task('elite_zombie', 'Challenge Elite Zombie', 'The 2 free battles a day. No troops are lost.')] },
   { title: 'Uranium', note: 'From city level 30.', items: [
     task('uranium', 'Collect uranium'),
+    every('uranium', 60),
     task('deep_mining', 'Deep mining', 'Takes the best mine that nobody holds. Never attacks players.'),
     int('deep_mining.collect_after', 12, 1, 48, 'Collect from the mine after', 'hours')] },
   { title: 'World battle', note: 'Every second Sunday, when two worlds fight.', items: [
     main('world_battle.troops_home', false, 'Keep the troops home', 'Calls back the fleets and sends none until it is over.'),
     task('shield', 'Keep a Peace Shield up', 'Uses free charges first, then shields from your bag.'),
-    task('attack_shield', 'Put up a Peace Shield when attacked', 'On every day: when the light on the Recon Center is red and this city is on the right in Alliance Battles. Only shields you already have. The bot sees only the city that is open, and nothing while it is stopped or paused.')] },
-  { title: 'Special events', note: 'The whole bot stops 5 minutes before the event, also for your other cities, and goes on by itself afterwards. So it does not throw you out while you play.', items: [
+    task('attack_shield', 'Put up a Peace Shield when attacked', 'On every day: when the light on the Recon Center is red and this city is on the right in Alliance Battles. Only shields you already have. The bot sees only the city that is open, and nothing while it is stopped or paused.'),
+    { type: 'week', path: 'world_battle.week', def: null, label: 'Next battle', after: 'and then every 2 weeks', always: true },
+    { ...int('world_battle.hours_before', null, 0, 72, 'Start', 'hours before that Sunday starts'), usual: 6, always: true },
+    { ...int('world_battle.until', null, 1, 24, 'End at', "o'clock on Sunday (24 = midnight)"), usual: 24, always: true }] },
+  { title: 'Special events', note: 'The bot stops 5 minutes before the event, also for your other cities in the same BlueStacks, and goes on by itself afterwards. So it does not throw you out while you play.', items: [
     main('event_pause.elite_wars', false, 'Stop during Elite Wars', 'The bot reads the start in the game and goes on 50 minutes after it. Only with the game in English.'),
     ...[['doom_arena', 'doom', 'Stop during Doom Arena'], ['zombie_uprise', 'zombie', 'Stop during Zombie Uprise']].flatMap(([event, name, label]) => [
       main('event_pause.' + event, false, label, 'The game does not tell the bot when, so fill in when your alliance does it.'),
@@ -103,25 +118,33 @@ export const SECTIONS = [
       pick(`event_pause.${name}_at`, 840, 'Starts at (server time, the game day starts at 0:00)', HALF_HOURS),
       int(`event_pause.${name}_minutes`, 60, 10, 240, 'Stop for', 'minutes')])] },
 ];
+// World battles are every second Sunday: week 0 = 13 December 2026 and on, week 1 = the Sundays in between.
+// The next one from today (this computer's date), as a Date.
+export function battle(week, today = new Date()) {
+  const day = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 864e5), first = 20800 + week * 7;
+  return new Date((first + Math.ceil((day - first) / 14) * 14) * 864e5); // midnight UTC of that day
+}
 export const ITEMS = SECTIONS.flatMap(s => s.items);
 // the order in which the bot runs them
 export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_institute', 'elite_zombie', 'heal', 'ruins_rally', 'ruins_explore', 'monsters',
   'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining',
-  'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore', 'attack_shield'];
+  'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore', 'attack_shield', 'iron_grip', 'tyrannosaurus'];
 
 const whole = (v, min, max, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
 const building = (name, enabled = true) => ({ name, enabled, level: 0, troop: 1, amount: 0 });
 
-// Returns complete, valid settings, whatever goes in. v 2: with the daily tasks, v 3: with attack_shield; for what an
-// older version does not have the bot goes by its own window.
+// Returns complete, valid settings, whatever goes in. v 2: with the daily tasks, v 3: with attack_shield, v 4: with iron_grip and
+// tyrannosaurus; for what an older version does not have the bot goes by its own window. A setting that is null here is not
+// known yet: there the window counts too.
 // level 0 = highest, amount 0 = as many as possible.
 export function clean(input) {
-  const inp = input && typeof input === 'object' ? input : {}, out = { v: 3, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
+  const inp = input && typeof input === 'object' ? input : {}, out = { v: 4, tasks: TASKS.filter(t => Array.isArray(inp.tasks) && inp.tasks.includes(t)) };
   for (const f of ITEMS) {
     if (!f.path) continue;
     const [a, b] = f.path.split('.'), v = Object.hasOwn(inp, a) ? inp[a]?.[b] : undefined, keys = f.options?.map(o => o[0]);
     (out[a] ??= {})[b] = f.type === 'bool' ? (typeof v === 'boolean' ? v : f.def)
       : f.type === 'int' ? whole(v, f.min, f.max, f.def)
+      : f.type === 'week' ? (v === 0 || v === 1 ? v : f.def)
       : f.type === 'pick' ? (keys.includes(v) ? v : f.def)
       : f.type === 'many' ? (Array.isArray(v) ? keys.filter(k => v.includes(k)) : [...f.def])
       : f.type === 'order' ? (Array.isArray(v) ? [...new Set(v)].filter(k => keys.includes(k)) : [...f.def])

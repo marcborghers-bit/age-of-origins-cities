@@ -25,7 +25,7 @@ export const explain = (texts, lang) => texts[Math.max(0, LANGS.indexOf(lang))];
 export const NAMES = {
   gather: 'task.gather', monsters: 'task.monsters', ruins: 'task.ruins_explore', rally: 'task.ruins_rally', train: 'task.recruit', heal: 'task.heal',
   collect: 'task.collect', harvest: 'task.harvest', market: 'task.market_sell', depot: 'task.depot_sale', ranking: 'task.ranking',
-  login: 'task.daily_login', gifts: 'task.alliance_gifts', decoration: 'task.alliance_decoration', officer: 'task.officer_recruit', island: 'task.island_visit', antiques: 'task.antique_explore',
+  login: 'task.daily_login', gifts: 'task.alliance_gifts', decoration: 'task.alliance_decoration', officer: 'task.officer_recruit', island: 'task.island_visit', antiques: 'task.antique_explore', irongrip: 'task.iron_grip', dinos: 'task.tyrannosaurus',
   allyhelp: 'task.alliance_help', donate: 'task.alliance_donate', institute: 'task.alliance_institute', zombie: 'task.elite_zombie',
   uranium: 'task.uranium', mining: 'task.deep_mining', troopshome: 'world_battle.troops_home', shield: 'task.shield', autoshield: 'task.attack_shield',
   elitewars: 'event_pause.elite_wars', doomarena: 'event_pause.doom_arena', uprise: 'event_pause.zombie_uprise',

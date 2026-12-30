@@ -16,7 +16,11 @@ Each change on `main` goes to Cloudflare after the test passes (`.github/workflo
 
 The page was on GitHub Pages first. While this repository is public, `moved/` sends the old links on.
 
-A pause (`city.paused`) works at once and is not part of the settings. Change the database only with a new file in `service/migrations/`.
+A pause (`city.paused`) works at once and is not part of the settings. The bot's window can pause too (`POST /bot/pause`, only for cities of the key's own account).
+
+How often a task runs and the times of the world battle can be `null`: not known yet. The page then shows them empty and the bot keeps its own value, and tells it once through `POST /bot/city`.
+
+Change the database only with a new file in `service/migrations/`.
 
 ## Who sees all cities
 

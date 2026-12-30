@@ -104,6 +104,19 @@ def service_test():
     assert send({"gather.min_level": [1, 6]})[1] == send({"evil.x": [1, 2]})[1] == send({"gather.max_level": [5, "6"]})[1] == {"error": "config"}
     assert send({"task.gather": [True, False]}, id=farm["id"]) == (409, {"error": "gone"})  # an admin sees it, but it is not theirs
     assert send({"task.gather": [True, False]}, key="aoo_wrong")[0] == 401 and send({}, 0)[0] == 400
+    # what the page does not know yet is empty until the bot tells it
+    assert here()["gather"]["interval"] is None and here()["world_battle"]["week"] is None
+    assert send({"gather.interval": [None, 15], "world_battle.week": [None, 1], "world_battle.until": [None, 22], "task.iron_grip": [False, True]}) == (200, {"kept": []})
+    assert here()["gather"]["interval"] == 15 and here()["world_battle"] == {"troops_home": False, "week": 1, "hours_before": None, "until": 22} and "iron_grip" in here()["tasks"]
+    assert send({"gather.interval": [15, None]})[1] == {"error": "config"} and send({"task.iron_grip": [True, False]})[0] == 200
+    # a pause from the window of the bot: the same as here, only for its own cities
+    halt = lambda minutes, id=mine["id"], key=key: post("/bot/pause", {"id": id, "minutes": minutes}, key, origin="")
+    now_ = lambda: next(c["paused"] for c in post("/me", token=other)[1]["cities"] if c["id"] == mine["id"])
+    assert halt(None) == (200, {"paused": -1}) and now_() == -1
+    assert halt(90)[1]["paused"] == now_() and 5300 < now_() - time.time() < 5500
+    assert halt(0) == (200, {"paused": 0}) and now_() == 0
+    assert halt(1.5)[1] == {"error": "minutes"} and halt(5, id=farm["id"]) == (409, {"error": "gone"}) and halt(5, key="aoo_wrong")[0] == 401
+    address = "10.0.0.7"
     # the page saves with what it had: only its own changes count
     old = mine["config"]
     post("/city", {"id": mine["id"], "name": "Mine", "nation": 2, "was": old, "config": {**old, "tasks": ["gather", "heal", "ranking"]}}, other)
@@ -670,7 +683,7 @@ def help_test(p):
     expect(page.locator("#help section")).to_have_count(9)
     expect(page.locator("#computer")).to_contain_text("cannot be downloaded yet")
     expect(page.locator("#computer ol")).to_have_count(0)
-    expect(page.locator("#tasks dt")).to_have_count(29)
+    expect(page.locator("#tasks dt")).to_have_count(31)
     expect(page.locator("#telegram dl")).to_contain_text("/shield Farm")
     expect(page.locator("#pay table")).to_contain_text("€7.50")
     page.select_option("#lang", "nl")
@@ -765,10 +778,10 @@ def page_test(p):
     expect(page.locator("#say")).to_have_text("Saved")
     # the overview: every switch, and the way to its settings
     view = section("Overview")
-    expect(view.get_by_role("switch")).to_have_count(29)
-    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 6 on")
+    expect(view.get_by_role("switch")).to_have_count(31)
+    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 8 on")
     view.get_by_label("Take the daily login reward").check()
-    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 6 on")
+    expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 8 on")
     view.get_by_text("Keep the troops home").click()
     expect(page.locator('[data-tab="World battle"]')).to_have_attribute("aria-selected", "true")
     page.click('[data-tab="Overview"]')
@@ -832,6 +845,27 @@ def page_test(p):
     expect(section("Overview").get_by_label("Heal wounded troops")).not_to_be_checked()
     expect(section("Overview").get_by_label("Collect uranium")).to_be_checked()
     expect(section("Monsters").get_by_label("Armies at the same time")).to_have_value("3")
+    # how often: empty until it is known, and it can be made empty again
+    often = section("Gathering").get_by_label("Runs every")
+    expect(often).to_have_value(""), expect(often).to_have_attribute("placeholder", "10")
+    often.fill("2000"), often.blur()
+    expect(often).to_have_value("1440")
+    often.fill(""), often.blur()
+    expect(often).to_have_value("")
+    often.fill("25")
+    battle = section("World battle").get_by_label("Next battle")
+    expect(battle.locator("option")).to_have_count(3)
+    battle.select_option(index=1)
+    day = battle.locator("option:checked").inner_text()
+    assert day.startswith("Sunday"), day
+    section("World battle").get_by_label("End at").fill("23")
+    shot("battle")
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    expect(section("World battle").get_by_label("Next battle").locator("option")).to_have_count(2)
+    expect(section("World battle").get_by_label("Next battle").locator("option:checked")).to_have_text(day)
+    kept = next(c["config"] for c in post("/me", token=page.evaluate("localStorage.getItem('aoo-token')"))[1]["cities"] if c["id"] == got[1]["id"])
+    assert kept["gather"]["interval"] == 25 and kept["world_battle"]["until"] == 23 and kept["world_battle"]["hours_before"] is None and kept["world_battle"]["week"] in (0, 1)
     section("Overview").get_by_label("Collect uranium").uncheck()
     section("Monsters").get_by_label("Armies at the same time").fill("1")
     page.click("#save")
@@ -935,7 +969,7 @@ def page_test(p):
         s = c["config"]
         assert c["nation"] == 123 and s["gather"]["resources"] == ["steel", "food", "mineral", "ore"] and s["gather"]["min_level"] == 3, s
         assert (s["monsters"]["min_level"], s["monsters"]["max_level"]) == (9, 20) and "monsters" in s["tasks"]
-        assert s["v"] == 3 and "daily_login" in s["tasks"]
+        assert s["v"] == 4 and "daily_login" in s["tasks"]
         assert s["event_pause"] == {"elite_wars": False, "doom_arena": False, "doom_day": 7, "doom_at": 840, "doom_minutes": 60,
                                     "zombie_uprise": True, "zombie_day": 3, "zombie_at": 1230, "zombie_minutes": 90}, s["event_pause"]
         assert [b["name"] for b in s["recruit"]["buildings"]] == ["Camp 1", "Factory 1", "Factory 2", "Workshop 1", "Workshop 2"]

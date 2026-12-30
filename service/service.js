@@ -38,6 +38,14 @@ async function find(env, name, pass) {
 const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated, login: { kind: c.login_kind, name: c.login_name },
   paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0 });
 
+async function pause(env, { id, minutes: m }, account) {
+  if (m !== null && !(Number.isInteger(m) && m >= 0 && m <= MAX_PAUSE)) throw new Fail(400, 'minutes');
+  const r = await env.DB.prepare('UPDATE city SET paused = ? WHERE id = ? AND account = ? RETURNING *')
+    .bind(m === null ? -1 : m && Math.floor(Date.now() / 1000) + m * 60, String(id), account).first();
+  if (!r) throw new Fail(404, 'gone');
+  return r;
+}
+
 // without a login
 const OPEN = {
   async '/register'(env, b) {
@@ -100,14 +108,7 @@ const PATHS = {
     return { ...show(r), pay: await state(env, me, true) };
   },
   // pause the bot for a city, at once: minutes = a number, null = until it is switched on again, 0 = switch it on
-  async '/city/pause'(env, b, me) {
-    const m = b.minutes;
-    if (m !== null && !(Number.isInteger(m) && m >= 0 && m <= MAX_PAUSE)) throw new Fail(400, 'minutes');
-    const r = await env.DB.prepare('UPDATE city SET paused = ? WHERE id = ? AND account = ? RETURNING *')
-      .bind(m === null ? -1 : m && Math.floor(Date.now() / 1000) + m * 60, String(b.id), me.id).first();
-    if (!r) throw new Fail(404, 'gone');
-    return show(r);
-  },
+  async '/city/pause'(env, b, me) { return show(await pause(env, b, me.id)) },
   // pay for this city or not; a city that is not chosen gives its place to another one
   async '/city/choose'(env, b, me) {
     if (typeof b.chosen !== 'boolean') throw new Fail(400, 'chosen');
@@ -187,7 +188,7 @@ const BOT = {
     const def = clean();
     for (const [path, v] of changes) {
       const kind = x => Array.isArray(x) ? 'list' : typeof x;
-      if (!SETTINGS.includes(path) || !Array.isArray(v) || v.length !== 2 || kind(v[1]) !== kind(get(def, path))) throw new Fail(400, 'config');
+      if (!SETTINGS.includes(path) || !Array.isArray(v) || v.length !== 2 || kind(v[1]) !== kind(get(def, path) ?? 0)) throw new Fail(400, 'config');
     }
     const made = Date.now() - b.age * 1000;
     let kept = [];
@@ -210,6 +211,11 @@ const BOT = {
       throw e instanceof Fail && e.message === 'gone' ? new Fail(409, 'gone') : e;
     }
     return { kept };
+  },
+  // the same as /city/pause, from the window of the bot
+  async '/bot/pause'(env, b, token) {
+    const a = await keyOwner(env, token);
+    try { return { paused: show(await pause(env, b, a.id)).paused } } catch (e) { throw e.message === 'gone' ? new Fail(409, 'gone') : e }
   },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
   async '/bot/commands'(env, b, token) { return commands(env, b, token, await sha(token), keyOwner) },

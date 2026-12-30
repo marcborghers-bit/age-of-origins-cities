@@ -5,7 +5,7 @@ import { WORDS as FIRST } from '../public/words.js';
 import { BACK, CONTENTS, HELP, INTRO, TITLE } from '../public/help-words.js';
 import { MORE } from '../public/words-more.js';
 
-const WORDS = { ...FIRST, ...MORE }, left = new Set(['Off', 'On', 'Your account is free. Other players pay these prices:',
+const WORDS = { ...FIRST, ...MORE }, left = new Set(['Paste this in the settings window of the bot, on the page Online cities. It is shown once. Keep it to yourself.', 'Off', 'On', 'Your account is free. Other players pay these prices:',
   'It can then read your cities and their settings, and nothing else. Did somebody send you this link? Then do not allow it.']); // left: not used any more, goes when words.js changes
 
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), need = new Set();
