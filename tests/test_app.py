@@ -1064,6 +1064,7 @@ def page_test(p):
     sql("UPDATE account SET admin = 0 WHERE name_key = 'tester'")
     page.reload()
     # phone, in every language
+    page.set_extra_http_headers({"CF-Connecting-IP": "10.0.0.7"})  # as from another place: so many calls in a minute
     page.set_viewport_size({"width": 360, "height": 780})
     for lang, save in (("de", "Speichern"), ("fr", "Enregistrer"), ("nl", "Opslaan"), ("it", "Salva"), ("es", "Guardar"), ("en", "Save")):
         page.select_option("#lang", lang)
