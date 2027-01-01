@@ -130,6 +130,21 @@ export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_in
   'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining',
   'daily_login', 'alliance_gifts', 'alliance_decoration', 'officer_recruit', 'island_visit', 'antique_explore', 'attack_shield', 'iron_grip', 'tyrannosaurus'];
 
+// What is limited per day, in the order of the card Today: [key, name]. The bot counts it: bot/counters.py there.
+const named = key => [key, ITEMS.find(f => f.key === key).label];
+export const COUNTERS = new Map([['tyrannosaurus', 'Tyrannosaurus Invasion'], ['iron_grip', "Doom's Iron Grip"], ['mother_of_doom', 'Mother of Doom'],
+  ...['elite_zombie', 'deep_mining', 'ruins_explore', 'ruins_rally', 'alliance_institute', 'ranking', 'depot_sale', 'daily_login', 'island_visit'].map(named),
+  ...ITEMS.filter(f => /^(monsters\.fuel|recruit\.[rg])\d/.test(f.path)).map(f => [f.path.split('.')[1], f.label])]);
+// The counts of a city as the bot sent them, only what is known here: {key: [done or null, most]}.
+export function counts(input) {
+  const ok = n => Number.isInteger(n) && n >= 0 && n < 1e5, out = {};
+  for (const key of COUNTERS.keys()) {
+    const v = input && Object.hasOwn(input, key) && input[key];
+    if (Array.isArray(v) && v.length === 2 && (v[0] === null || ok(v[0])) && ok(v[1])) out[key] = v;
+  }
+  return out;
+}
+
 const whole = (v, min, max, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
 const building = (name, enabled = true) => ({ name, enabled, level: 0, troop: 1, amount: 0 });
 

@@ -116,6 +116,17 @@ def service_test():
     assert halt(90)[1]["paused"] == now_() and 5300 < now_() - time.time() < 5500
     assert halt(0) == (200, {"paused": 0}) and now_() == 0
     assert halt(1.5)[1] == {"error": "minutes"} and halt(5, id=farm["id"]) == (409, {"error": "gone"}) and halt(5, key="aoo_wrong")[0] == 401
+    # the counters of today: only for its own cities, only what is known, and never in the way of the settings
+    def count(counts, id=mine["id"], key=key, day=time.strftime("%Y-%m-%d", time.gmtime())):
+        return post("/bot/today", {"cities": [{"id": id, "day": day, "counts": counts}]}, key, origin="")
+    shown = lambda: next(c for c in post("/me", token=other)[1]["cities"] if c["id"] == mine["id"])
+    before = shown()
+    assert before["today"] == {} and count({"mother_of_doom": [3, 10], "deep_mining": [None, 2], "r5": [1, "2"], "elite_zombie": [-1, 2], "evil": [1, 2]}) == (200, {})
+    after = shown()
+    assert after["today"]["counts"] == {"mother_of_doom": [3, 10], "deep_mining": [None, 2]} and abs(after["today"]["at"] / 1000 - time.time()) < 5
+    assert {**after, "today": {}} == before
+    assert count({}, id=farm["id"])[0] == 200 and sql_value(f"SELECT today FROM city WHERE id = '{farm['id']}'") == "{}"  # not theirs: nothing happens
+    assert count({}, day="today")[0] == count(None, day=None)[0] == 400 and count({}, key="aoo_wrong")[0] == 401
     address = "10.0.0.7"
     # the page saves with what it had: only its own changes count
     old = mine["config"]
@@ -662,6 +673,11 @@ def sql(q):
     subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--command", q], cwd=ROOT / "service", check=True, capture_output=True)
 
 
+def sql_value(q):
+    out = subprocess.run([*WRANGLER, "d1", "execute", "aoo-cities", "--local", "--persist-to", STATE, "--json", "--command", q], cwd=ROOT / "service", check=True, capture_output=True, text=True).stdout
+    return next(iter(json.loads(out)[0]["results"][0].values()))
+
+
 def kv(key, value, path=None):
     subprocess.run([*WRANGLER, "kv", "key", "put", key, *([value] if path is None else ["--path", str(path)]), "--binding", "RELEASES", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 
@@ -776,6 +792,19 @@ def page_test(p):
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
+    # the counters of today: no card until a bot sent some, and nothing of another day
+    expect(page.locator("#today")).to_be_hidden()
+    for day, rows in (("2026-12-01", 0), (time.strftime("%Y-%m-%d", time.gmtime()), 3)):
+        sql("UPDATE city SET today = '" + json.dumps({"day": day, "at": int(time.time() * 1000), "counts": {"mother_of_doom": [3, 10], "elite_zombie": [2, 2], "deep_mining": [None, 2]}}) + "' WHERE name = 'Bravo'")
+        page.reload()
+        expect(page.locator("#today")).to_be_visible()
+        expect(page.locator("#today-list > div")).to_have_count(rows)
+    expect(page.locator("#today-list")).to_contain_text("Mother of Doom3 / 10")
+    expect(page.locator("#today-list .full")).to_have_text("Challenge Elite Zombie2 / 2")
+    expect(page.locator("#today-list")).to_contain_text("– / 2")
+    shot("2-today")
+    section("Gathering")
+    expect(page.locator("#today")).to_be_hidden()
     # the overview: every switch, and the way to its settings
     view = section("Overview")
     expect(view.get_by_role("switch")).to_have_count(31)

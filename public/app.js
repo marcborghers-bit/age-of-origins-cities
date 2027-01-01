@@ -1,6 +1,6 @@
 import { COMMANDS, explain } from './commands.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, SECTIONS, KINDS, TASKS, battle, clean, get, problems, put, total } from './schema.js';
+import { LOGINS, PLANS, COUNTERS, SECTIONS, KINDS, TASKS, battle, clean, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -118,8 +118,8 @@ async function look() {
   const now = r.cities.find(c => c.id === city.id), other = city.id && (!now || now.updated !== me.cities.find(c => c.id === city.id)?.updated);
   me.cities = r.cities.map(c => Object.assign(me.cities.find(x => x.id === c.id) ?? {}, c));
   if (other) return open(now ?? me.cities[0] ?? null, true);
-  if (now) Object.assign(city, { paused: now.paused, chosen: now.chosen });
-  list(); pause();
+  if (now) Object.assign(city, { paused: now.paused, chosen: now.chosen, today: now.today });
+  list(); pause(); today();
 }
 setInterval(look, 60000);
 document.addEventListener('visibilitychange', look);
@@ -300,6 +300,17 @@ $('pause-time').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); 
 $('pause-buy').onclick = () => show(PURCHASE);
 setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused = 0; pause(); list() } }, 5000); // the time is up
 
+/* ---- today: how often the bot did what is limited per day; the game day starts at 0:00 UTC ---- */
+function today() {
+  const { day, at, counts = {} } = city.today ?? {}, rows = day === new Date().toISOString().slice(0, 10) ? [...COUNTERS].filter(([key]) => counts[key]) : [];
+  $('today').hidden = tab !== OVERVIEW || !day; // a bot that does not count yet never sent any
+  const time = x => new Date(x).toLocaleTimeString(locale(), { timeStyle: 'short' });
+  $('today-text').textContent = rows.length ? t('What is limited per day, for the tasks that are on. Starts again at {0}. A dash: not looked yet. Last change: {1}.', time(Math.ceil((Date.now() + 1) / 864e5) * 864e5), time(at))
+    : t('The bot has not counted anything yet today.');
+  $('today-list').replaceChildren(...rows.map(([key, name]) => { const [done, most] = counts[key];
+    return el('div', { className: done !== null && done >= most ? 'full' : '' }, el('dt', {}, t(name)), el('dd', {}, `${done ?? '–'} / ${most}`)) }));
+}
+
 /* ---- the form, drawn from schema.js ---- */
 // The overview has all switches; each section has its own tab. Only the open tab is drawn, from city.config.
 const OVERVIEW = 'Overview', DETAILS = 'City details', PURCHASE = 'Purchase';
@@ -329,7 +340,7 @@ function show(title) {
 function draw() {
   $('panel').hidden = tab === DETAILS || tab === PURCHASE; $('details').hidden = tab !== DETAILS;
   $('plan').hidden = tab !== PURCHASE; $('bar').hidden = tab === PURCHASE; // nothing to save there
-  pause(); due();
+  pause(); today(); due();
   const s = SECTIONS.find(x => x.title === tab);
   $('panel').className = s ? 'card' : ''; $('panel').dataset.title = tab;
   $('panel').setAttribute('aria-labelledby', $('tabs').querySelector('[aria-selected=true]').id);

@@ -1,6 +1,6 @@
 // Accounts and city settings of City Watch, for Age of Origins (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
-import { LOGINS, PATHS as SETTINGS, clean, equal, get, merge, problems, put } from '../public/schema.js';
+import { LOGINS, PATHS as SETTINGS, clean, counts, equal, get, merge, problems, put } from '../public/schema.js';
 import { commands, outcome, overdue } from './commands.js';
 import { random, same, sha } from './crypto.js';
 import { change } from './change.js';
@@ -36,7 +36,7 @@ async function find(env, name, pass) {
   return a;
 }
 const show = c => ({ id: c.id, name: c.name, nation: c.nation, config: clean(JSON.parse(c.config)), updated: c.updated, login: { kind: c.login_kind, name: c.login_name },
-  paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0 });
+  paused: c.paused > 0 && c.paused * 1000 <= Date.now() ? 0 : c.paused, chosen: c.chosen > 0, today: JSON.parse(c.today) });
 
 async function pause(env, { id, minutes: m }, account) {
   if (m !== null && !(Number.isInteger(m) && m >= 0 && m <= MAX_PAUSE)) throw new Fail(400, 'minutes');
@@ -216,6 +216,16 @@ const BOT = {
   async '/bot/pause'(env, b, token) {
     const a = await keyOwner(env, token);
     try { return { paused: show(await pause(env, b, a.id)).paused } } catch (e) { throw e.message === 'gone' ? new Fail(409, 'gone') : e }
+  },
+  // How often the bot did today what is limited per day (bot/counters.py there): cities = [{id, day, counts}].
+  // Only cities of the account itself, as /bot/city.
+  async '/bot/today'(env, b, token) {
+    const a = await keyOwner(env, token), list = Array.isArray(b.cities) ? b.cities.slice(0, MAX_CITIES) : [];
+    const rows = list.filter(c => c && /^\d{4}-\d\d-\d\d$/.test(c.day)).map(c => env.DB.prepare('UPDATE city SET today = ? WHERE id = ? AND account = ?')
+      .bind(JSON.stringify({ day: String(c.day), at: Date.now(), counts: counts(c.counts) }), String(c.id), a.id));
+    if (!rows.length) throw new Fail(400, 'json');
+    await env.DB.batch(rows);
+    return {};
   },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
   async '/bot/commands'(env, b, token) { return commands(env, b, token, await sha(token), keyOwner) },

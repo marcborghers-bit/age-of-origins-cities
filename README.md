@@ -8,7 +8,7 @@ A page where players log in, add their Age of Origins cities and choose what the
 
 ## What is stored
 
-User name, language, cities (name, nation number, the kind and a nickname of the login in the game) and their settings. No game login. With Telegram connected also the number of that chat, and per bot key when the bot was last heard from. Commands from Telegram are kept for a day (which city, what, when). With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
+User name, language, cities (name, nation number, the kind and a nickname of the login in the game), their settings and the counters of today. No game login. With Telegram connected also the number of that chat, and per bot key when the bot was last heard from. Commands from Telegram are kept for a day (which city, what, when). With payments on also the customer number at Stripe and until when was paid; the e-mail address and the card stay at Stripe. The browser turns the password into a key (PBKDF2) and sends only that key; the service keeps a salted hash of it. Recovery codes, login tokens and bot keys are kept as hashes too.
 
 ## Putting it online
 
@@ -17,6 +17,8 @@ Each change on `main` goes to Cloudflare after the test passes (`.github/workflo
 The page was on GitHub Pages first. While this repository is public, `moved/` sends the old links on.
 
 A pause (`city.paused`) works at once and is not part of the settings. The bot's window can pause too (`POST /bot/pause`, only for cities of the key's own account).
+
+The card Today shows how often the bot did what is limited per day (`COUNTERS` in `public/schema.js`). The bot sends that when it changes (`POST /bot/today`, only for cities of the key's own account); `city.today` keeps the last one.
 
 How often a task runs and the times of the world battle can be `null`: not known yet. The page then shows them empty and the bot keeps its own value, and tells it once through `POST /bot/city`.
 

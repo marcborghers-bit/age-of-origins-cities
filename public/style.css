@@ -39,6 +39,7 @@ button:disabled{opacity:.5;cursor:default}
 #pause.on{border:2px solid var(--on)}
 #pause-time{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:0 0 10px 56px}
 #pause-time label{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}#pause-time input{width:76px}
+#today{margin-bottom:14px}#today h3{border:0;padding:0;margin:0 0 2px;font-size:18px}#today .note{margin-bottom:8px}#today dl{columns:2;column-gap:28px;margin:0}#today dl div{display:flex;justify-content:space-between;gap:14px;padding:4px 0;break-inside:avoid}#today dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}#today .full dd{font-weight:600}#today .full dd::before{content:"✓ ";color:var(--on)}
 #get{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:20px 0}#get>div{flex:1 1 320px}#get p{margin:0 0 6px}#get small{display:block;margin-top:6px}small.get-text{color:var(--soft);font-size:14px}#get-again a{color:inherit;font-weight:600}
 #due{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:20px;border:2px solid var(--on)}#due p{margin:0;flex:1 1 320px}#plan{margin-bottom:20px}#choose legend{font-weight:600}#choose small{display:block;color:var(--soft);font-size:14px}#pause-buy{margin:0 0 10px 56px}[role=switch]:disabled{opacity:.6;cursor:default}#plan-free{font-weight:600}#plan-text{margin-bottom:6px}#plan .note{margin:0}#plan .adds{padding-bottom:0}#plan .adds p{flex-basis:100%;margin:0;font-weight:600}#plan-more button{margin:6px 0 0;display:block}
 #prices table{border-collapse:collapse;width:100%;max-width:480px;margin:4px 0 10px;font-variant-numeric:tabular-nums}#prices th,#prices td{text-align:right;padding:7px 0 7px 12px;border-bottom:1px solid var(--line)}#prices th:first-child{text-align:left;padding-left:0}#prices tbody th{font-weight:400}#prices .note{margin-bottom:6px}
@@ -82,7 +83,7 @@ output{display:block;font:18px/1.4 ui-monospace,Consolas,monospace;overflow-wrap
 @media(max-width:760px){
 #enter,#work{grid-template-columns:minmax(0,1fr)}#enter{gap:20px;padding-top:8px}
 #cities{position:static;display:flex;flex-wrap:wrap}
-#tabs{flex-wrap:nowrap;overflow-x:auto}#tabs button{flex:none}#overview{columns:1}
+#tabs{flex-wrap:nowrap;overflow-x:auto}#tabs button{flex:none}#overview,#today dl{columns:1}
 .row label{width:auto}
 .who{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}#copy-row{grid-column:1/-1;margin-top:10px}
 .building{grid-template-columns:repeat(3,minmax(0,1fr))}.building .check{grid-column:1/3}.building .move{grid-row:1;grid-column:3;justify-self:end}

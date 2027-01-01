@@ -1,6 +1,6 @@
 // Is every text of the page in public/words.js, in all languages, with the same {0}? Usage: node tests/words.mjs
 import { readFileSync } from 'node:fs';
-import { LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
+import { COUNTERS, LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
 import { BACK, CONTENTS, HELP, INTRO, TITLE } from '../public/help-words.js';
 import { MORE } from '../public/words-more.js';
@@ -14,6 +14,7 @@ for (const s of SECTIONS) {
   add([s.title, s.note]);
   for (const f of s.items) add([f.label, f.help, f.after, f.options?.map(o => o[1])]);
 }
+add([...COUNTERS.values()]);
 add(LOGINS.map(l => l[1]));
 const none = clean({ tasks: ['gather', 'ruins_explore', 'recruit', 'collect', 'market_sell'], gather: { resources: [], min_level: 6, max_level: 1 }, collect: { resources: [] }, market_sell: { resources: [] },
   ruins_explore: { zones: [] }, recruit: { buildings: [] }, monsters: { min_level: 9, max_level: 1, use_items: true, fuel20: 0, fuel50: 0 } });
@@ -26,7 +27,7 @@ for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|^  \w+: '.*|^
 
 add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', PURCHASE = '(.*)';/m).slice(1));
 
-const same = new Set(['City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
+const same = new Set(['Tyrannosaurus Invasion', "Doom's Iron Grip", 'Mother of Doom', 'City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
   'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',
   'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']), marks = s => (s.match(/\{\d\}/g) ?? []).sort().join();
 for (const f of ['words.js', 'words-more.js']) { // service/commands.js reads them as JSON
