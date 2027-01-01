@@ -300,15 +300,15 @@ $('pause-time').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); 
 $('pause-buy').onclick = () => show(PURCHASE);
 setInterval(() => { if (me && city?.paused > 0 && !paused(city)) { city.paused = 0; pause(); list() } }, 5000); // the time is up
 
-/* ---- today: how often the bot did what is limited per day; the game day starts at 0:00 UTC ---- */
+/* ---- today: how often the bot did things; the game day starts at 0:00 UTC ---- */
 function today() {
   const { day, at, counts = {} } = city.today ?? {}, rows = day === new Date().toISOString().slice(0, 10) ? [...COUNTERS].filter(([key]) => counts[key]) : [];
   $('today').hidden = tab !== OVERVIEW || !day; // a bot that does not count yet never sent any
   const time = x => new Date(x).toLocaleTimeString(locale(), { timeStyle: 'short' });
-  $('today-text').textContent = rows.length ? t('What is limited per day, for the tasks that are on. Starts again at {0}. A dash: not looked yet. Last change: {1}.', time(Math.ceil((Date.now() + 1) / 864e5) * 864e5), time(at))
+  $('today-text').textContent = rows.length ? t('How often, and how often at most if there is a limit. For the tasks that are on. Starts again at {0}. A dash: not looked yet. Last change: {1}.', time(Math.ceil((Date.now() + 1) / 864e5) * 864e5), time(at))
     : t('The bot has not counted anything yet today.');
   $('today-list').replaceChildren(...rows.map(([key, name]) => { const [done, most] = counts[key];
-    return el('div', { className: done !== null && done >= most ? 'full' : '' }, el('dt', {}, t(name)), el('dd', {}, `${done ?? '–'} / ${most}`)) }));
+    return el('div', { className: done !== null && most !== null && done >= most ? 'full' : '' }, el('dt', {}, t(name)), el('dd', {}, `${done ?? '–'}${most === null ? '' : ' / ' + most}`)) }));
 }
 
 /* ---- the form, drawn from schema.js ---- */
