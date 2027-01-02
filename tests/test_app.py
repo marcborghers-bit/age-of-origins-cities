@@ -877,6 +877,8 @@ def page_test(p):
     expect(page.locator("#world-rows details")).to_have_count(3)
     page.click("#world-rows summary >> nth=0")
     expect(page.locator("#world-rows")).to_contain_text("300,000 troops, 250,000 allowed")
+    expect(page.locator("#world-rows summary").nth(0)).to_contain_text("Alliance: XYZ")
+    expect(page.locator("#world-rows summary").nth(1)).to_contain_text("No alliance")
     shot("2-world")
     page.set_viewport_size({"width": 390, "height": 800})
     shot("2-world-phone")

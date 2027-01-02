@@ -54,7 +54,7 @@ function found(box, f, { el, t, locale }) {
   const time = s => new Date(s * 1000).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }), num = n => n.toLocaleString(locale());
   const only = el('input', { type: 'checkbox', onchange: () => draw() }), rows = el('div', { id: 'world-rows' });
   const draw = () => rows.replaceChildren(...f.rows.filter(r => !only.checked || r.why !== 'alliance').map(r => el('details', { className: r.why },
-    el('summary', {}, el('b', {}, `${r.tag && `(${r.tag}) `}${r.name}`), el('span', {}, t('Level {0}', r.level ?? '?')), el('span', {}, `X ${r.x} Y ${r.y}`),
+    el('summary', {}, el('b', {}, r.name), el('span', { className: 'tag' }, r.tag ? t('Alliance: {0}', r.tag) : t('No alliance')), el('span', {}, t('Level {0}', r.level ?? '?')), el('span', {}, `X ${r.x} Y ${r.y}`),
       r.troops === null ? el('span', {}, t('Not scouted yet')) : el('span', { className: /troops|both/.test(r.why) ? 'bad' : '' }, r.limit === null ? t('{0} troops', num(r.troops)) : t('{0} troops, {1} allowed', num(r.troops), num(r.limit))),
       r.top ? el('span', { className: /level|both/.test(r.why) ? 'bad' : '' }, r.most ? t('Troop level {0}, {1} allowed', r.top, r.most) : t('Troop level {0}', r.top)) : null),
     el('p', {}, t({ troops: 'More troops than allowed for this level', level: 'Troops of a higher level than allowed', both: 'Too many troops, and of a higher level than allowed' }[r.why] ?? 'Alliance is not on the list')), ...r.info.map(x => el('p', { className: 'note' }, x)), r.at ? el('p', { className: 'note' }, t('Scouted {0}', time(r.at))) : null)));
