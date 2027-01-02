@@ -824,6 +824,23 @@ def page_test(p):
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
+    # the advice: what to build next, from the levels of the buildings
+    advice = section("Advice")
+    expect(advice.locator("#advice")).to_contain_text("Fill in the level of your Main Hall")
+    for label, level in (("Main Hall", "30"), ("City Wall", "29"), ("Recon Center", "26"), ("Camp", "29")):
+        advice.get_by_label(label, exact=True).fill(level)
+    expect(advice.locator("#advice li").first).to_contain_text("Upgrade City Wall to level 30")
+    expect(advice.locator("#advice")).to_contain_text("It opens troops of level 10.")
+    shot("2-advice")
+    page.set_viewport_size({"width": 390, "height": 800})
+    shot("2-advice-phone")
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.click("#save")
+    expect(page.locator("#say")).to_have_text("Saved")
+    page.reload()
+    expect(section("Advice").get_by_label("City Wall", exact=True)).to_have_value("29")
+    advice.get_by_role("button", name="Switch on: Heal wounded troops").click()
+    expect(page.locator('[data-tab="Troops"]')).to_have_attribute("aria-selected", "true")
     # the world scan: a page of its own
     page.get_by_role("link", name="World scan").click()
     expect(page.locator("#city")).to_be_hidden()
@@ -1173,7 +1190,7 @@ def page_test(p):
     for lang, save in (("de", "Speichern"), ("fr", "Enregistrer"), ("nl", "Opslaan"), ("it", "Salva"), ("es", "Guardar"), ("en", "Save")):
         page.select_option("#lang", lang)
         expect(page.locator("#save")).to_have_text(save)
-        for tab in ("Troops", "City details", "Purchase", "Overview"):
+        for tab in ("Troops", "City details", "Purchase", "Advice", "Overview"):
             section(tab)
             shot(f"lang-{lang}-{tab[:4]}")
         page.click("#account-open")
@@ -1240,6 +1257,7 @@ if SHOTS:
     SHOTS.mkdir(parents=True, exist_ok=True)
 subprocess.run([*WRANGLER, "d1", "migrations", "apply", "aoo-cities", "--local", "--persist-to", STATE], cwd=ROOT / "service", check=True, capture_output=True)
 subprocess.run(["node", ROOT / "tests" / "words.mjs"], check=True)
+subprocess.run(["node", ROOT / "tests" / "advice.mjs"], check=True)
 fake_stripe.start()
 fake_telegram.start()
 log = open(Path(STATE) / "service.log", "w+")

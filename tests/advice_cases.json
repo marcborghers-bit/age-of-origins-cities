@@ -1,0 +1,17 @@
+[
+{"name": "nothing filled in", "levels": {}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit"], "resources": ["food", "ore"],
+ "want": ["bot on:attack_shield"]},
+{"name": "only the Main Hall", "levels": {"main_hall": 15}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["food"],
+ "want": ["first look:city_wall:15 16", "first look:steel_mill:15 16", "first hall:main_hall:16", "bot ore"]},
+{"name": "city level 30 that is behind", "levels": {"main_hall": 30, "city_wall": 29, "garage": 28, "academy": 30, "hospital": 25, "embassy": 27, "depot": 20, "recon_center": 26, "training_grounds": 29, "camp": 29, "factory": 30, "workshop": 27},
+ "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["food", "ore"],
+ "want": ["first need:city_wall:30 31 29", "first need:recon_center:30 31 26", "first core", "then troops:camp:30 10", "then troops:workshop:30 10", "then up:garage:30", "then up:hospital:30", "then up:embassy:30 34 31", "bot on:uranium"]},
+{"name": "ready for 24", "levels": {"main_hall": 23, "city_wall": 23, "garage": 23, "academy": 22, "hospital": 23, "embassy": 23, "depot": 20, "recon_center": 19, "training_grounds": 10, "camp": 22, "factory": 21, "workshop": 23},
+ "tasks": [], "resources": [],
+ "want": ["first hall:main_hall:24", "then troops:factory:22 8", "then up:recon_center:20 10", "then up:training_grounds:23", "then up:depot:23",
+  "bot on:recruit", "bot on:heal", "bot on:gather", "bot on:ruins_explore", "bot on:alliance_donate", "bot on:officer_recruit", "bot on:attack_shield"]},
+{"name": "the highest", "levels": {"main_hall": 41, "city_wall": 41, "recon_center": 20, "workshop": 38}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield", "uranium"], "resources": ["ore"],
+ "want": ["first top", "then troops:workshop:41 13", "then up:recon_center:34 25"]},
+{"name": "a small city", "levels": {"main_hall": 5, "city_wall": 5, "garage": 4, "camp": 3}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["ore"],
+ "want": ["first need:garage:5 6 4", "then troops:camp:4 2"]}
+]

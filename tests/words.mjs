@@ -1,6 +1,7 @@
 // Is every text of the page in public/words.js, in all languages, with the same {0}? Usage: node tests/words.mjs
 import { readFileSync } from 'node:fs';
-import { COUNTERS, LOGINS, SECTIONS, clean, problems, worldProblem } from '../public/schema.js';
+import { GROUPS, advise } from '../public/advice.js';
+import { COUNTERS, LEVELS, LOGINS, SECTIONS, clean, problems, worldProblem } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
 import { BACK, CONTENTS, HELP, INTRO, TITLE } from '../public/help-words.js';
 import { MORE } from '../public/words-more.js';
@@ -26,7 +27,13 @@ const app = read('app.js') + read('world.js');
 add(worldProblem({ on: true, alliances: [] }));
 for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|export const worldTexts.*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
 
-add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', PURCHASE = '(.*)';/m).slice(1));
+add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', ADVICE = '(.*)', PURCHASE = '(.*)';/m).slice(1));
+// the advice, for every level of the Main Hall with buildings that stay behind
+add(Object.values(GROUPS));
+for (let hall = 0; hall < 43; hall++) for (const late of [null, ...LEVELS.map(f => f.path.split('.')[1])]) for (const low of [0, 1]) {
+  const levels = { ...Object.fromEntries(LEVELS.map(f => [f.path.split('.')[1], late ? hall : low])), ...(late && { [late]: low }), main_hall: hall };
+  for (const x of advise(clean({ tasks: hall % 2 ? ['gather'] : [], levels, gather: { resources: ['food'] } }))) add([x.text[0], x.why[0]]);
+}
 
 const same = new Set(['Tyrannosaurus Invasion', "Doom's Iron Grip", 'Mother of Doom', 'City Watch', 'Facebook', 'Google', 'Lv.', // the last two rows: names from the game, and levels
   'City Ruins', 'Refugee Rescue', 'Academy Action', 'Capital Capture', 'Industrial Recovery', 'Military Zone', 'Recruitment', 'General', 'Challenge Elite Zombie',

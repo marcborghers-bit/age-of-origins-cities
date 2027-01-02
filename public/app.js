@@ -1,7 +1,8 @@
 import { COMMANDS, explain } from './commands.js';
+import { GROUPS, GUIDES, advise } from './advice.js';
 import { world, worldButtons, worldTexts } from './world.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, COUNTERS, SECTIONS, KINDS, TASKS, battle, clean, cleanWorld, get, problems, put, total } from './schema.js';
+import { LOGINS, PLANS, COUNTERS, ITEMS, LEVELS, SECTIONS, KINDS, TASKS, battle, clean, cleanWorld, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -263,7 +264,7 @@ $('copy').onchange = async () => {
   const from = me.cities.find(c => c.id === $('copy').value);
   $('copy').value = '';
   if (!from || !await ask(t('Replace all settings on this page with those of {0}?', from.name), t('Replace'))) return;
-  city.config = clean(from.config); touch();
+  city.config = clean({ ...from.config, levels: city.config.levels }); touch(); // the buildings are those of this city
 };
 $('city').onsubmit = async e => {
   e.preventDefault();
@@ -341,12 +342,12 @@ function today() {
 
 /* ---- the form, drawn from schema.js ---- */
 // The overview has all switches; each section has its own tab. Only the open tab is drawn, from city.config.
-const OVERVIEW = 'Overview', DETAILS = 'City details', PURCHASE = 'Purchase';
+const OVERVIEW = 'Overview', DETAILS = 'City details', ADVICE = 'Advice', PURCHASE = 'Purchase';
 const isSwitch = f => f.type === 'task' || f.main;
 const isOn = f => get(city.config, f.path ?? 'task.' + f.key);
 const turn = (f, v) => put(city.config, f.path ?? 'task.' + f.key, v);
 function tabs() {
-  const all = [OVERVIEW, ...SECTIONS.map(s => s.title), DETAILS, ...me.pay ? [PURCHASE] : []], ids = { [DETAILS]: ['tab-details', 'details'], [PURCHASE]: ['tab-purchase', 'plan'] };
+  const all = [OVERVIEW, ADVICE, ...SECTIONS.map(s => s.title), DETAILS, ...me.pay ? [PURCHASE] : []], ids = { [DETAILS]: ['tab-details', 'details'], [PURCHASE]: ['tab-purchase', 'plan'] };
   $('tabs').replaceChildren(...all.map((title, i) => {
     const b = el('button', { type: 'button', role: 'tab', id: ids[title]?.[0] ?? 'tab-' + i, tabIndex: title === tab ? 0 : -1, onclick: () => show(title),
       'aria-selected': String(title === tab), 'aria-controls': ids[title]?.[1] ?? 'panel' }, t(title));
@@ -370,9 +371,9 @@ function draw() {
   $('plan').hidden = tab !== PURCHASE; $('bar').hidden = tab === PURCHASE; // nothing to save there
   pause(); today(); due();
   const s = SECTIONS.find(x => x.title === tab);
-  $('panel').className = s ? 'card' : ''; $('panel').dataset.title = tab;
+  $('panel').className = s || tab === ADVICE ? 'card' : ''; $('panel').dataset.title = tab;
   $('panel').setAttribute('aria-labelledby', $('tabs').querySelector('[aria-selected=true]').id);
-  $('panel').replaceChildren(...s ? section(s) : tab === OVERVIEW ? overview() : []);
+  $('panel').replaceChildren(...s ? section(s) : tab === OVERVIEW ? overview() : tab === ADVICE ? advice() : []);
 }
 function overview() {
   return [el('p', { className: 'note' }, t('Switch tasks on or off. Click a name for its settings.') + ' ' + t('The bot never spends gold.')),
@@ -384,6 +385,30 @@ function overview() {
         el('input', { type: 'checkbox', role: 'switch', checked: isOn(f), 'aria-label': t(f.label), onchange: e => { turn(f, e.target.checked); tell(); touch() } }),
         el('button', { type: 'button', className: 'link', onclick: () => { show(s.title); $('panel').focus() } }, t(f.label)))));
     }))];
+}
+function advice() {
+  const list = el('div', { id: 'advice' }), label = task => t(ITEMS.find(f => f.key === task).label);
+  const draw = () => {
+    const all = advise(city.config, label);
+    list.replaceChildren(...Object.entries(GROUPS).flatMap(([group, title]) => {
+      const mine = all.filter(x => x.group === group);
+      if (group === 'first' && !city.config.levels.main_hall) return [el('p', { className: 'ask' }, t('Fill in the level of your Main Hall. Then you see here what to build first.'))];
+      return mine.length ? [el('h3', {}, t(title)), el('ul', {}, ...mine.map(x => el('li', {}, x.to ? el('button', { type: 'button', className: 'link', onclick: () => { show(x.to); $('panel').focus() } }, t(...x.text)) : el('b', {}, t(...x.text)),
+        el('small', {}, t(...x.why)))))] : [];
+    }));
+  };
+  draw();
+  return [el('p', { className: 'note' }, t('What makes this city stronger, the most useful first. Does your alliance or your world have rules about troops? Those go first.')),
+    el('fieldset', { id: 'levels' }, el('legend', {}, t('Levels of your buildings')), el('p', { className: 'note' }, t('Change them here after an upgrade. 0 = not filled in. Of two Camps or Factories, fill in the highest.')),
+      el('div', {}, ...LEVELS.map(f => field(f)))),
+    list,
+    el('p', { className: 'note' }, t('From guides by players, read in January 2027. If the game shows something else, the game is right.'),
+      ...GUIDES.flatMap(([name, href]) => [' ', el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)]))];
+  function field(f) {
+    const key = f.path.split('.')[1], id = 'level-' + key;
+    const i = number(city.config.levels[key] || null, f.min, f.max, v => { city.config.levels[key] = Math.min(f.max, Math.max(0, Math.round(v ?? 0))); draw() }, id, '0');
+    return el('div', { className: 'row' }, el('label', { htmlFor: id }, f.label), i);
+  }
 }
 function section(s) {
   const body = [];
