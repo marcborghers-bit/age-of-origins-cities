@@ -664,6 +664,37 @@ def command_test():
         assert post("/account/delete", {"pass": "a" * 64}, x)[0] == 200
 
 
+def world_test():
+    """The world scan: settings per world for the page and the bot, and what the bot found."""
+    global address
+    address = "10.0.0.31"
+    t, other = (post("/register", {"name": n, "pass": "a" * 64})[1]["token"] for n in ("Scanner", "Stranger"))
+    post("/city", {"name": "One", "nation": 965}, t), post("/city", {"name": "Two", "nation": 965}, t), post("/city", {"name": "Else", "nation": 7}, other)
+    key = post("/key", token=t)[1]["key"]
+    worlds = lambda: post("/me", token=t)[1]["worlds"]
+    assert [w["nation"] for w in worlds()] == [965] and not worlds()[0]["config"]["on"]
+    save = lambda config, updated="", nation=965, path="/world", token=t: post(path, {"nation": nation, "config": config, "updated": updated}, token, origin="" if path.startswith("/bot") else PAGE)
+    assert save({"on": True})[1] == {"error": "config"} and save({}, nation=7) == (409, {"error": "gone"})
+    code, one = save({"on": True, "alliances": ["(HNT)", "KOF", "KOF", 5], "limits": {"25": 100000, "30": "x", "99": 1, "20": -1}, "min_level": 99, "evil": 1})
+    assert code == 200 and one["config"] == {"on": True, "alliances": ["HNT", "KOF"], "limits": {"25": 100000}, "min_level": 35}, one
+    assert save(one["config"])[1] == {"error": "changed_world"}
+    got = post("/bot/cities", token=key, origin="")[1]["worlds"]
+    assert got == [one] == worlds()
+    time.sleep(0.01)
+    code, two = save({**one["config"], "min_level": 20}, one["updated"], path="/bot/world", token=key)
+    assert code == 200 and worlds()[0]["config"]["min_level"] == 20
+    assert save({}, path="/bot/world", token="aoo_wrong")[0] == 401 and save({}, nation=7, path="/bot/world", token=key)[0] == 409
+    row = {"x": 659, "y": 612, "level": 35, "tag": "HNT", "name": "<b>Some\u0000one", "troops": 5, "limit": 4, "why": "troops", "at": 1767000000, "info": ["Wall 5", 3], "evil": 1}
+    assert post("/bot/world/found", {"nation": 965, "found": {"at": 1767000000, "done": 12, "seen": 40, "rows": [row, {"x": "1"}, None] + [row] * 600}}, key, origin="") == (200, {})
+    found = post("/world/found", {"nation": 965}, t)[1]
+    assert found["done"] == 12 and len(found["rows"]) == 500 and found["rows"][0] == {**{k: v for k, v in row.items() if k != "evil"}, "name": "<b>Someone", "info": ["Wall 5"]}, found["rows"][0]
+    assert worlds()[0]["config"]["min_level"] == 20  # the results leave the settings alone
+    assert post("/world/found", {"nation": 965}, other)[1]["rows"] == [] and post("/bot/world/found", {"nation": 7, "found": {}}, key, origin="")[0] == 409
+    for x in (t, other):
+        assert post("/account/delete", {"pass": "a" * 64}, x)[0] == 200
+    assert sql_value("SELECT count(*) FROM world") == 0
+
+
 def tries_test():
     codes = [post("/login", {"name": "Rival", "pass": "c" * 64})[0] for _ in range(24)]
     assert codes[0] == 403 and codes[-1] == 429, codes
@@ -792,6 +823,39 @@ def page_test(p):
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
+    # the world scan: per world, next to the cities
+    page.get_by_role("button", name="World scan").click()
+    expect(page.locator("#city")).to_be_hidden()
+    page.get_by_label("Scan this world").check()
+    page.click("#world .bar button")
+    expect(page.locator("#world .bar")).to_contain_text("at least one alliance")
+    page.fill("#world-tags", "(HNT), KOF")
+    page.fill("#world-min", "30")
+    page.press("#world-min", "Tab")
+    expect(page.locator("#world-limits input")).to_have_count(6)
+    page.get_by_label("Level 31").fill("250000")
+    page.click("#world .bar button")
+    expect(page.locator("#world .bar")).to_contain_text("Saved")
+    expect(page.locator("#world-tags")).to_have_value("HNT, KOF")
+    expect(page.locator("#world-found")).to_contain_text("not scanned this world yet")
+    rows = [{"x": 659, "y": 612, "level": 31, "tag": "XYZ", "name": "Somebody", "troops": 300000, "limit": 250000, "why": "troops", "at": int(time.time()), "info": ["City Wall 5,200"]},
+            {"x": 20, "y": 612, "level": 30, "tag": "", "name": "Commander1", "troops": None, "limit": None, "why": "alliance", "at": None, "info": []}]
+    sql("UPDATE world SET found = '" + json.dumps({"at": int(time.time()), "done": 12, "seen": 2345, "rows": rows}) + "'")
+    page.reload()
+    page.get_by_role("button", name="World scan").click()
+    expect(page.locator("#world-limits input").nth(1)).to_have_value("250000")
+    expect(page.locator("#world-rows details")).to_have_count(2)
+    page.click("#world-rows summary >> nth=0")
+    expect(page.locator("#world-rows")).to_contain_text("300,000 troops, 250,000 allowed")
+    shot("2-world")
+    page.set_viewport_size({"width": 390, "height": 800})
+    shot("2-world-phone")
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.get_by_label("Only cities with too many troops").check()
+    expect(page.locator("#world-rows details")).to_have_count(1)
+    page.click("#cities button >> nth=0")
+    expect(page.locator("#world")).to_be_hidden()
+    expect(page.locator("#city")).to_be_visible()
     # the counters of today: no card until a bot sent some, and nothing of another day
     expect(page.locator("#today")).to_be_hidden()
     for day, rows in (("2026-12-01", 0), (time.strftime("%Y-%m-%d", time.gmtime()), 4)):
@@ -846,7 +910,7 @@ def page_test(p):
     page.click("#ask-yes")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
-    expect(page.locator("#cities button")).to_have_count(3)
+    expect(page.locator("#cities button:not(.world)")).to_have_count(3)
     name("Alfa", "124")
     page.locator("#cities button", has_text="Bravo").click()  # asks first
     page.click("#ask-no")
@@ -1184,6 +1248,7 @@ try:
         page_test(p)
         help_test(p)
     service_test()
+    world_test()
     address = "10.0.0.3"
     link_test()
     setup_test()

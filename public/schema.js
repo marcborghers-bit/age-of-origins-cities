@@ -210,3 +210,28 @@ export function problems(c) {
   say(on('market_sell') && !c.market_sell.resources.length, 'City resources', 'Pick at least one resource to sell.');
   return out;
 }
+
+// ---- the world scan: settings per world (nation number), for all cities of the player there. The same in bot/world.py.
+export const TOP_LEVEL = 35, MAX_TROOPS = 1e9, MAX_ALLIANCES = 200, MAX_FOUND = 500;
+// alliances: the tags that are left alone. limits: {city level: most troops}, a level without one has no limit.
+// min_level: cities below it are not scouted.
+export function cleanWorld(input) {
+  const inp = input && typeof input === 'object' ? input : {}, limits = {};
+  for (let l = 1; l <= TOP_LEVEL; l++) {
+    const v = inp.limits && Object.hasOwn(inp.limits, l) ? inp.limits[l] : null;
+    if (Number.isInteger(v) && v >= 0 && v <= MAX_TROOPS) limits[l] = v;
+  }
+  const tags = Array.isArray(inp.alliances) ? inp.alliances.filter(a => typeof a === 'string').map(a => a.normalize('NFC').replace(/[()\p{C}\s]/gu, '')).filter(a => a && a.length <= 10) : [];
+  return { on: inp.on === true, alliances: [...new Set(tags)].slice(0, MAX_ALLIANCES), limits, min_level: whole(inp.min_level, 1, TOP_LEVEL, 15) };
+}
+// Without a list every city would be scouted, also those of your own alliance.
+export const worldProblem = w => w.on && !w.alliances.length ? 'Fill in at least one alliance, your own for example. All others get scouted.' : '';
+// What the bot found: {at, start, done (0-100), rows}. why: 'troops' = more than the limit, 'alliance' = only not on the list.
+export function cleanFound(input) {
+  const inp = input && typeof input === 'object' ? input : {}, text = (v, n) => typeof v === 'string' ? v.replace(/\p{C}/gu, '').slice(0, n) : '';
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max ? v : null;
+  const rows = (Array.isArray(inp.rows) ? inp.rows : []).filter(r => r && typeof r === 'object' && int(r.x, 9999) !== null && int(r.y, 9999) !== null).slice(0, MAX_FOUND).map(r => ({
+    x: r.x, y: r.y, level: int(r.level, 99), tag: text(r.tag, 10), name: text(r.name, 40), troops: int(r.troops, 1e12), limit: int(r.limit, MAX_TROOPS),
+    why: r.why === 'troops' ? 'troops' : 'alliance', at: int(r.at, 1e11), info: (Array.isArray(r.info) ? r.info : []).slice(0, 30).map(t => text(t, 120)).filter(Boolean) }));
+  return { at: int(inp.at, 1e11), round: int(inp.round, 1e6) ?? 0, done: int(inp.done, 100) ?? 0, seen: int(inp.seen, 1e7) ?? 0, rows };
+}

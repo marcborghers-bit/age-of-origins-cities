@@ -1,6 +1,6 @@
 // Is every text of the page in public/words.js, in all languages, with the same {0}? Usage: node tests/words.mjs
 import { readFileSync } from 'node:fs';
-import { COUNTERS, LOGINS, SECTIONS, clean, problems } from '../public/schema.js';
+import { COUNTERS, LOGINS, SECTIONS, clean, problems, worldProblem } from '../public/schema.js';
 import { WORDS as FIRST } from '../public/words.js';
 import { BACK, CONTENTS, HELP, INTRO, TITLE } from '../public/help-words.js';
 import { MORE } from '../public/words-more.js';
@@ -22,8 +22,9 @@ add(problems(none).map(p => p[1]));
 const html = read('index.html').replace(/<head>[^]*<title>/, '').replace(/<script[^]*/, '');
 for (const [, text] of html.matchAll(/>\s*([^<>]*?)\s*(?=<)/g)) add(text);
 for (const [, , text] of html.matchAll(/(placeholder|aria-label)="([^"]*)"/g)) add(text);
-const app = read('app.js');
-for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
+const app = read('app.js') + read('world.js');
+add(worldProblem({ on: true, alliances: [] }));
+for (const [line] of app.matchAll(/(?<![\w.])(?:t|b|cell)\([^;\n]*|export const worldTexts.*|^  \w+: '.*|^.*\? '[A-Z].*|^    : '[A-Z].*/gm)) for (const [, text] of line.matchAll(/'((?:€\{0\} |\{0\} )?[A-Za-z0-9][^']*)'/g)) if (/^\W*[A-Z]|[{ ]/.test(text)) add(text);
 
 add(app.match(/^const OVERVIEW = '(.*)', DETAILS = '(.*)', PURCHASE = '(.*)';/m).slice(1));
 

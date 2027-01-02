@@ -1,9 +1,11 @@
 import { COMMANDS, explain } from './commands.js';
+import { world, worldButtons, worldTexts } from './world.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, COUNTERS, SECTIONS, KINDS, TASKS, battle, clean, get, problems, put, total } from './schema.js';
+import { LOGINS, PLANS, COUNTERS, SECTIONS, KINDS, TASKS, battle, clean, cleanWorld, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
+  ...worldTexts,
   offline: 'No connection. Check your internet and try again.', service: 'Something went wrong on our side. Try again in a minute.',
   busy: 'Too many tries. Wait a minute and try again.', login: 'That user name and password do not match.', code: 'That user name and recovery code do not match.',
   name: 'A user name has 3 to 24 letters or digits, without spaces.', taken: 'That user name is taken. Pick another one.',
@@ -66,6 +68,7 @@ $('secret-copy').onclick = async () => {
   catch { getSelection().selectAllChildren($('secret-value')) }
 };
 $('secret-close').onclick = () => { $('secret').close(); $('secret-value').textContent = '' };
+const shared = { el, t: (...x) => t(...x), call: (...x) => call(...x), message: e => message(e), locale: () => locale(), dirty: v => { dirty = v }, button: (...x) => button(...x) };
 const leave = async () => !dirty || await ask(t('You have changes that are not saved. Throw them away?'), t('Throw away'));
 addEventListener('beforeunload', e => dirty && e.preventDefault());
 
@@ -117,7 +120,8 @@ async function look() {
   if (me !== before || city !== was || dirty || document.querySelector('dialog[open]')) return; // something was done in the meantime
   const now = r.cities.find(c => c.id === city.id), other = city.id && (!now || now.updated !== me.cities.find(c => c.id === city.id)?.updated);
   me.cities = r.cities.map(c => Object.assign(me.cities.find(x => x.id === c.id) ?? {}, c));
-  if (other) return open(now ?? me.cities[0] ?? null, true);
+  if (other && !city.world) return open(now ?? me.cities[0] ?? null, true);
+  me.worlds = r.worlds;
   if (now) Object.assign(city, { paused: now.paused, chosen: now.chosen, today: now.today });
   list(); pause(); today();
 }
@@ -200,7 +204,12 @@ async function paying(run) {
 }
 
 /* ---- cities ---- */
+function openWorld(w) {
+  dirty = false; city.world = w.nation;
+  $('city').hidden = true; list(); world($('world'), me, w, shared);
+}
 function open(c, stay = false) { // stay: on the tab with the details
+  $('city').hidden = false; $('world').hidden = true;
   city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, login: me.cities.at(-1)?.login ?? { kind: '', name: '' }, config: clean({ tasks: START }) };
   city.was = clean(city.config); // for the service: what was changed here
   dirty = false;
@@ -217,8 +226,10 @@ function open(c, stay = false) { // stay: on the tab with the details
   list(); show(c ? tab === DETAILS && !stay ? OVERVIEW : tab : DETAILS); // a new city needs its name first
 }
 function list() {
-  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(!works(c) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
-    button(!city.id, () => city.id ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
+  me.worlds = [...new Set(me.cities.map(c => c.nation))].sort((a, b) => a - b).map(n => me.worlds.find(w => w.nation === n) ?? { nation: n, config: cleanWorld(), updated: '' });
+  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id && !city.world, () => (c.id !== city.id || city.world) && go(c), c.name, el('small', {}, t(!works(c) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
+    ...worldButtons(me, city.world, async w => { if (w.nation !== city.world && await leave()) openWorld(w) }, shared),
+    button(!city.id && !city.world, () => city.id || city.world ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
   $('cities').lastChild.classList.add('add');
 }
 const button = (current, onclick, ...kids) => el('button', { type: 'button', onclick, ...(current && { 'aria-current': 'true' }) }, ...kids);

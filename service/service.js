@@ -1,6 +1,6 @@
 // Accounts and city settings of City Watch, for Age of Origins (Cloudflare Worker with a D1 database).
 // Never stores game logins, e-mail addresses or readable passwords.
-import { LOGINS, PATHS as SETTINGS, clean, counts, equal, get, merge, problems, put } from '../public/schema.js';
+import { LOGINS, PATHS as SETTINGS, clean, cleanFound, cleanWorld, counts, equal, get, merge, problems, put, worldProblem } from '../public/schema.js';
 import { commands, outcome, overdue } from './commands.js';
 import { random, same, sha } from './crypto.js';
 import { change } from './change.js';
@@ -46,6 +46,23 @@ async function pause(env, { id, minutes: m }, account) {
   return r;
 }
 
+// The world scan: one row per account and world (nation number), for all its cities there.
+const worlds = async (env, account) => (await env.DB.prepare(`SELECT DISTINCT c.nation, w.config, w.updated FROM city c LEFT JOIN world w ON w.account = c.account AND w.nation = c.nation
+  WHERE c.account = ? ORDER BY c.nation`).bind(account).all()).results.map(w => ({ nation: w.nation, config: cleanWorld(JSON.parse(w.config ?? '{}')), updated: w.updated ?? '' }));
+async function inWorld(env, b, account) {
+  if (!Number.isInteger(b.nation) || !await env.DB.prepare('SELECT 1 FROM city WHERE account = ? AND nation = ?').bind(account, b.nation).first()) throw new Fail(409, 'gone');
+}
+// updated: the moment of the settings that were changed; somebody else saved in the meantime: 'changed_world'
+async function saveWorld(env, b, account) {
+  await inWorld(env, b, account);
+  const config = cleanWorld(b.config), t = now();
+  if (worldProblem(config)) throw new Fail(400, 'config');
+  const r = await env.DB.prepare(`INSERT INTO world (account, nation, config, updated) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT DO UPDATE SET config = ?3, updated = ?4 WHERE updated = ?5 RETURNING updated`).bind(account, b.nation, JSON.stringify(config), t, String(b.updated ?? '')).first();
+  if (!r) throw new Fail(409, 'changed_world');
+  return { nation: b.nation, config, updated: t };
+}
+
 // without a login
 const OPEN = {
   async '/register'(env, b) {
@@ -75,7 +92,7 @@ const PATHS = {
   async '/me'(env, b, me) {
     const { results } = await env.DB.prepare('SELECT * FROM city WHERE account = ? ORDER BY name_key, nation').bind(me.id).all();
     const { n } = await env.DB.prepare('SELECT count(*) AS n FROM computer WHERE account = ?').bind(me.id).first();
-    return { name: me.name, lang: me.lang, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), pay: await state(env, me, b.paid === true), telegram: warnings(env, me) };
+    return { name: me.name, lang: me.lang, admin: !!me.admin, bot: !!me.bot_key, computers: n, cities: results.map(show), worlds: await worlds(env, me.id), pay: await state(env, me, b.paid === true), telegram: warnings(env, me) };
   },
   async '/lang'(env, b, me) {
     if (!Object.hasOwn(WORDS, b.lang)) throw new Fail(400, 'lang');
@@ -106,6 +123,11 @@ const PATHS = {
     const r = await q.bind(id, me.id, name, name.toLowerCase(), nation, JSON.stringify(clean(b.config)), t, kind, login).first();
     if (!r) throw new Fail(409, 'full');
     return { ...show(r), pay: await state(env, me, true) };
+  },
+  async '/world'(env, b, me) { return saveWorld(env, b, me.id) },
+  async '/world/found'(env, b, me) {
+    const r = await env.DB.prepare('SELECT found FROM world WHERE account = ? AND nation = ?').bind(me.id, Number(b.nation)).first();
+    return cleanFound(JSON.parse(r?.found ?? '{}'));
   },
   // pause the bot for a city, at once: minutes = a number, null = until it is switched on again, 0 = switch it on
   async '/city/pause'(env, b, me) { return show(await pause(env, b, me.id)) },
@@ -151,7 +173,7 @@ const PATHS = {
   async '/account/delete'(env, b, me) {
     const a = await find(env, me.name, password(b.pass));
     if (a.customer) await stopAll(env, a.customer);
-    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM bot WHERE account = ?', 'DELETE FROM event WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
+    await env.DB.batch(['DELETE FROM city WHERE account = ?', 'DELETE FROM world WHERE account = ?', 'DELETE FROM bot WHERE account = ?', 'DELETE FROM event WHERE account = ?', 'DELETE FROM computer WHERE account = ?', 'DELETE FROM link WHERE account = ?', 'DELETE FROM session WHERE account = ?', 'DELETE FROM account WHERE id = ?'].map(q => env.DB.prepare(q).bind(a.id)));
     return {};
   },
 };
@@ -227,6 +249,14 @@ const BOT = {
     await env.DB.batch(rows);
     return {};
   },
+  // the world scan: its settings from the window of the bot, and what it found. Only worlds of the account itself
+  async '/bot/world'(env, b, token) { return saveWorld(env, b, (await keyOwner(env, token)).id) },
+  async '/bot/world/found'(env, b, token) {
+    const a = await keyOwner(env, token);
+    await inWorld(env, b, a.id);
+    await env.DB.prepare('INSERT INTO world (account, nation, found) VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET found = ?3').bind(a.id, b.nation, JSON.stringify(cleanFound(b.found))).run();
+    return {};
+  },
   async '/bot/status'(env, b, token) { return status(env, b, token, keyOwner) },
   async '/bot/commands'(env, b, token) { return commands(env, b, token, await sha(token), keyOwner) },
   async '/bot/command'(env, b, token) { return outcome(env, b, token, keyOwner) },
@@ -254,7 +284,7 @@ async function bot(env, key) {
     const of = new Map(accounts.map(x => [x.id, x]));
     ok = c => covers(of.get(c.account), c);
   }
-  return { account: a.name, lang: a.lang, all: !!a.admin, cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
+  return { account: a.name, lang: a.lang, all: !!a.admin, worlds: await worlds(env, a.id), cities: results.map(c => ({ ...show(c), owner: c.owner, paid: ok(c), ...(!ok(c) && { paused: -1, config: undefined }) })) };
 }
 
 // Updates of the bot, in KV: `release` = {version, sha256, size, runtime}, `file:<version>` = the zip.
@@ -316,7 +346,7 @@ export default {
       if (file) return await download(env, token);
       if (isBot && !link) return Response.json(await read[pathname](env, token), { headers: head });
       const t = await req.text();
-      if (t.length > (pathname === '/bot/command' ? 2e6 : 16000)) throw new Fail(413, 'large'); // a command can answer with a picture
+      if (t.length > (['/bot/command', '/bot/world/found'].includes(pathname) ? 2e6 : 16000)) throw new Fail(413, 'large'); // a command can answer with a picture
       let b;
       try { b = JSON.parse(t) } catch { }
       if (!b || typeof b !== 'object') throw new Fail(400, 'json');
