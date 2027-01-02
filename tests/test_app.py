@@ -1184,6 +1184,7 @@ def page_test(p):
     expect(page.locator("#telegram-start")).to_be_visible()
     page.click("#account-close")
     # a free account sees what a new player sees, but cannot pay
+    page.set_extra_http_headers({"CF-Connecting-IP": "10.0.0.8"})  # so many calls in a minute
     sql("UPDATE account SET admin = 1 WHERE name_key = 'tester'")
     page.reload()
     expect(page.locator("#due")).to_be_hidden()
