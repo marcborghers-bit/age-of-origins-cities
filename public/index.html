@@ -15,6 +15,7 @@
   <div><a id="help-open" href="/help" target="_blank" rel="noopener">Help</a><select id="lang" aria-label="Language"></select><button id="account-open" class="plain" hidden></button></div>
 </header>
 <main>
+  <nav id="pages" aria-label="Pages" hidden><a href="#cities">Your cities</a><a href="#world">World scan</a></nav>
   <p id="wait">Loading…</p>
 
   <section id="enter" hidden>
@@ -47,9 +48,13 @@
 
   <section id="due" class="card" aria-label="Subscription" hidden><p id="due-text"></p><button type="button" id="due-go" class="main">Purchase</button></section>
 
+  <section id="scan" hidden>
+    <nav id="worlds" aria-label="Worlds"></nav>
+    <form id="world" novalidate></form>
+  </section>
+
   <section id="work" hidden>
     <nav id="cities" aria-label="Your cities"></nav>
-    <form id="world" novalidate hidden></form>
     <form id="city" novalidate>
       <h2 id="city-title"></h2>
       <div id="tabs" role="tablist" aria-label="Settings"></div>

@@ -3,11 +3,8 @@ import { TOP_LEVEL, cleanWorld, worldProblem } from './schema.js';
 
 export const worldTexts = { changed_world: 'These settings were changed in the meantime, here or in the bot. Reload the page.' };
 
-export const worldButtons = (me, now, go, { t, button, el }) => me.worlds.map(w => {
-  const b = button(w.nation === now, () => go(w), t('World scan'), el('small', {}, t(w.config.on ? 'Nation #{0}' : 'Nation #{0}, off', w.nation)));
-  b.classList.add('world');
-  return b;
-});
+export const worldButtons = (me, now, go, { t, button }) => me.worlds.length < 2 ? [] : me.worlds.map(w =>
+  button(w.nation === now, () => w.nation !== now && go(w), t(w.config.on ? 'Nation #{0}' : 'Nation #{0}, off', w.nation)));
 
 export async function world(form, me, w, { el, t, call, message, locale, dirty }) {
   const c = structuredClone(w.config), status = el('p', { role: 'status' }, t(w.updated ? 'Saved {0}' : 'Not set up yet', w.updated && new Date(w.updated).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })));
@@ -31,7 +28,6 @@ export async function world(form, me, w, { el, t, call, message, locale, dirty }
       el('div', { className: 'row' }, el('label', { htmlFor: 'world-min' }, t('Scout cities from level')), least),
       el('fieldset', {}, el('legend', {}, t('Most troops allowed, by city level')), el('p', { className: 'note' }, t('Leave a level empty for no limit.')), box)),
     list, el('div', { className: 'bar' }, status, save));
-  form.hidden = false;
   form.onsubmit = async e => {
     e.preventDefault();
     const config = cleanWorld(c), wrong = worldProblem(config);

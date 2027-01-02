@@ -19,7 +19,7 @@ const TEXT = {
   minutes: 'Pause for at most 30 days, in whole hours and minutes.', full: 'You have the maximum of 20 cities.', gone: 'This city was removed on another device. Reload the page.', session: 'You are logged out. Log in again.',
 };
 const $ = id => document.getElementById(id);
-let token = null, me = null, city = null, dirty = false, mode = 'login', tab = 'Overview', picked = null, fresh = false; // the language last used on this device; just chosen, not in the account yet
+let token = null, me = null, city = null, scan = null, dirty = false, mode = 'login', tab = 'Overview', picked = null, fresh = false; // the language last used on this device; just chosen, not in the account yet
 try { token = localStorage.getItem('aoo-token'); picked = localStorage.getItem('aoo-lang') } catch { }
 
 /* ---- small helpers ---- */
@@ -98,17 +98,17 @@ $('enter-form').onsubmit = async e => {
   go.disabled = false;
 };
 function view() {
-  $('wait').hidden = true; $('enter').hidden = !!me; $('work').hidden = $('account-open').hidden = !me; plan(); offer();
+  $('wait').hidden = true; $('enter').hidden = !!me; $('account-open').hidden = !me; if (!me) scan = null; pages(); plan(); offer();
   if (me) $('account-open').textContent = me.name;
 }
 async function load() {
   const back = location.search === '?paid'; // from the payment page
-  me = await call('/me', { paid: back }); city = null;
+  me = await call('/me', { paid: back }); city = scan = null;
   if (back) history.replaceState(null, '', '/');
   await language();
   view();
   open(me.cities[0] ?? null);
-  if (back) show(PURCHASE);
+  if (back) show(PURCHASE); else await route();
 }
 
 /* ---- changes from elsewhere, such as the window of the bot: every minute, and when the page is looked at again ---- */
@@ -120,7 +120,7 @@ async function look() {
   if (me !== before || city !== was || dirty || document.querySelector('dialog[open]')) return; // something was done in the meantime
   const now = r.cities.find(c => c.id === city.id), other = city.id && (!now || now.updated !== me.cities.find(c => c.id === city.id)?.updated);
   me.cities = r.cities.map(c => Object.assign(me.cities.find(x => x.id === c.id) ?? {}, c));
-  if (other && !city.world) return open(now ?? me.cities[0] ?? null, true);
+  if (other) return open(now ?? me.cities[0] ?? null, true);
   me.worlds = r.worlds;
   if (now) Object.assign(city, { paused: now.paused, chosen: now.chosen, today: now.today });
   list(); pause(); today();
@@ -204,12 +204,29 @@ async function paying(run) {
 }
 
 /* ---- cities ---- */
-function openWorld(w) {
-  dirty = false; city.world = w.nation;
-  $('city').hidden = true; list(); world($('world'), me, w, shared);
+/* ---- two pages: the cities, and the world scan at #world ---- */
+function pages() {
+  const has = !!me?.cities.length;
+  if (!has) scan = null;
+  $('pages').hidden = !has; $('scan').hidden = !scan; $('work').hidden = !me || !!scan;
+  document.body.classList.toggle('scanning', !!scan);
+  $('pages').querySelectorAll('a').forEach(a => a.setAttribute('aria-current', (a.hash === '#world') === !!scan ? 'page' : 'false'));
 }
+function openWorld(w) {
+  dirty = false; scan = w.nation; pages();
+  $('worlds').replaceChildren(...worldButtons(me, scan, async w => { if (await leave()) openWorld(w) }, shared));
+  world($('world'), me, w, shared);
+}
+async function route() {
+  const to = location.hash === '#world';
+  if (!me || to === !!scan || to && !me.cities.length) return;
+  if (!await leave()) return history.replaceState(null, '', scan ? '#world' : location.pathname);
+  if (to) return openWorld(me.worlds.find(w => w.nation === city.nation) ?? me.worlds[0]);
+  scan = null; pages();
+  open(me.cities.find(c => c.id === city.id) ?? null, true);
+}
+addEventListener('hashchange', route);
 function open(c, stay = false) { // stay: on the tab with the details
-  $('city').hidden = false; $('world').hidden = true;
   city = c ? { ...c, config: clean(c.config) } : { id: null, name: '', nation: null, login: me.cities.at(-1)?.login ?? { kind: '', name: '' }, config: clean({ tasks: START }) };
   city.was = clean(city.config); // for the service: what was changed here
   dirty = false;
@@ -227,9 +244,9 @@ function open(c, stay = false) { // stay: on the tab with the details
 }
 function list() {
   me.worlds = [...new Set(me.cities.map(c => c.nation))].sort((a, b) => a - b).map(n => me.worlds.find(w => w.nation === n) ?? { nation: n, config: cleanWorld(), updated: '' });
-  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id && !city.world, () => (c.id !== city.id || city.world) && go(c), c.name, el('small', {}, t(!works(c) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
-    ...worldButtons(me, city.world, async w => { if (w.nation !== city.world && await leave()) openWorld(w) }, shared),
-    button(!city.id && !city.world, () => city.id || city.world ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
+  $('cities').replaceChildren(...me.cities.map(c => button(c.id === city.id, () => c.id !== city.id && go(c), c.name, el('small', {}, t(!works(c) ? 'Nation #{0}, not paid' : paused(c) ? 'Nation #{0}, paused' : 'Nation #{0}', c.nation)))),
+    button(!city.id, () => city.id ? go(null) : show(DETAILS), t(me.cities.length ? 'Add a city' : 'Your first city')));
+  pages();
   $('cities').lastChild.classList.add('add');
 }
 const button = (current, onclick, ...kids) => el('button', { type: 'button', onclick, ...(current && { 'aria-current': 'true' }) }, ...kids);
@@ -580,7 +597,7 @@ $('lang').onchange = async () => {
   if (me && !await leave()) return $('lang').value = lang;
   await talk(to);
   fresh = true;
-  if (me) { language(); view(); open(me.cities.find(c => c.id === city.id) ?? null) }
+  if (me) { language(); view(); open(me.cities.find(c => c.id === city.id) ?? null); if (scan) openWorld(me.worlds.find(w => w.nation === scan)) }
 };
 
 await talk(Object.hasOwn(LANGS, picked ?? '') ? picked : wanted());

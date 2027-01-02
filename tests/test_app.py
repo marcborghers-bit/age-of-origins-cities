@@ -6,6 +6,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -823,8 +824,8 @@ def page_test(p):
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
-    # the world scan: per world, next to the cities
-    page.get_by_role("button", name="World scan").click()
+    # the world scan: a page of its own
+    page.get_by_role("link", name="World scan").click()
     expect(page.locator("#city")).to_be_hidden()
     page.get_by_label("Scan this world").check()
     page.click("#world .bar button")
@@ -841,8 +842,8 @@ def page_test(p):
     rows = [{"x": 659, "y": 612, "level": 31, "tag": "XYZ", "name": "Somebody", "troops": 300000, "limit": 250000, "why": "troops", "at": int(time.time()), "info": ["City Wall 5,200"]},
             {"x": 20, "y": 612, "level": 30, "tag": "", "name": "Commander1", "troops": None, "limit": None, "why": "alliance", "at": None, "info": []}]
     sql("UPDATE world SET found = '" + json.dumps({"at": int(time.time()), "done": 12, "seen": 2345, "rows": rows}) + "'")
-    page.reload()
-    page.get_by_role("button", name="World scan").click()
+    page.reload()  # stays on this page
+    expect(page.locator("#work")).to_be_hidden()
     expect(page.locator("#world-limits input").nth(1)).to_have_value("250000")
     expect(page.locator("#world-rows details")).to_have_count(2)
     page.click("#world-rows summary >> nth=0")
@@ -853,7 +854,12 @@ def page_test(p):
     page.set_viewport_size({"width": 1100, "height": 800})
     page.get_by_label("Only cities with too many troops").check()
     expect(page.locator("#world-rows details")).to_have_count(1)
-    page.click("#cities button >> nth=0")
+    page.fill("#world-tags", "HNT")
+    page.get_by_role("link", name="Your cities").click()
+    page.get_by_role("button", name="Cancel").click()  # not saved: stays here
+    expect(page).to_have_url(re.compile("#world$"))
+    page.get_by_role("link", name="Your cities").click()
+    page.get_by_role("button", name="Throw away").click()
     expect(page.locator("#world")).to_be_hidden()
     expect(page.locator("#city")).to_be_visible()
     # the counters of today: no card until a bot sent some, and nothing of another day
@@ -910,7 +916,7 @@ def page_test(p):
     page.click("#ask-yes")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
-    expect(page.locator("#cities button:not(.world)")).to_have_count(3)
+    expect(page.locator("#cities button")).to_have_count(3)
     name("Alfa", "124")
     page.locator("#cities button", has_text="Bravo").click()  # asks first
     page.click("#ask-no")
