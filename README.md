@@ -20,7 +20,7 @@ A pause (`city.paused`) works at once and is not part of the settings. The bot's
 
 The card Today shows how often the bot did what is limited per day (`COUNTERS` in `public/schema.js`). The bot sends that when it changes (`POST /bot/today`, only for cities of the key's own account); `city.today` keeps the last one.
 
-The tab Advice (`public/advice.js`) tells what makes a city stronger: what to build next, from the levels of the buildings that the player fills in (`levels` in the settings), what the bot can do there, and good habits. The rules come from guides by players, named there with the date. The bot has the same in `bot/advice.py`; `tests/advice_cases.json` is the same file in both repositories.
+The tab Advice (`public/advice.js`) tells what makes a city stronger: what to build next, from the levels of the buildings that the player fills in (`levels` in the settings), what raises the scores of the game's Strength Analysis (`strength`, also filled in by the player), which officers to use when, what the bot can do there, and good habits. The rules come from guides by players, named there with the date. The bot has the same in `bot/advice.py`; `tests/advice_cases.json` is the same file in both repositories.
 
 How often a task runs and the times of the world battle can be `null`: not known yet. The page then shows them empty and the bot keeps its own value, and tells it once through `POST /bot/city`.
 

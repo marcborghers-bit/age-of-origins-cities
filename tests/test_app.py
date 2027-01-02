@@ -832,6 +832,10 @@ def page_test(p):
         advice.get_by_label(label, exact=True).fill(level)
     expect(advice.locator("#advice li").first).to_contain_text("Upgrade City Wall to level 30")
     expect(advice.locator("#advice")).to_contain_text("It opens troops of level 10.")
+    for label, score in (("Equipment", "356"), ("Titan", "423"), ("Officer", "602")):
+        advice.get_by_label(label, exact=True).fill(score)
+    expect(advice.locator("#advice")).to_contain_text("Make this stronger: Equipment, now 356")
+    expect(advice.locator("#advice")).to_contain_text("Zeus, Tifa, Alexandria")
     shot("2-advice")
     page.set_viewport_size({"width": 390, "height": 800})
     shot("2-advice-phone")
@@ -840,6 +844,7 @@ def page_test(p):
     expect(page.locator("#say")).to_have_text("Saved")
     page.reload()
     expect(section("Advice").get_by_label("City Wall", exact=True)).to_have_value("29")
+    expect(advice.get_by_label("Equipment", exact=True)).to_have_value("356")
     advice.get_by_role("button", name="Switch on: Heal wounded troops").click()
     expect(page.locator('[data-tab="Troops"]')).to_have_attribute("aria-selected", "true")
     # the world scan: a page of its own

@@ -2,7 +2,7 @@ import { COMMANDS, explain } from './commands.js';
 import { GROUPS, GUIDES, advise } from './advice.js';
 import { world, worldButtons, worldTexts } from './world.js';
 import { LANGS, lang, locale, speak, t, wanted } from './lang.js';
-import { LOGINS, PLANS, COUNTERS, ITEMS, LEVELS, SECTIONS, KINDS, TASKS, battle, clean, cleanWorld, get, problems, put, total } from './schema.js';
+import { LOGINS, PLANS, COUNTERS, ITEMS, LEVELS, SCORES, SECTIONS, KINDS, TASKS, battle, clean, cleanWorld, get, problems, put, total } from './schema.js';
 
 const START = ['alliance_help', 'alliance_donate', 'gather', 'collect', 'ranking']; // switched on in a new city
 const TEXT = {
@@ -264,7 +264,7 @@ $('copy').onchange = async () => {
   const from = me.cities.find(c => c.id === $('copy').value);
   $('copy').value = '';
   if (!from || !await ask(t('Replace all settings on this page with those of {0}?', from.name), t('Replace'))) return;
-  city.config = clean({ ...from.config, levels: city.config.levels }); touch(); // the buildings are those of this city
+  city.config = clean({ ...from.config, levels: city.config.levels, strength: city.config.strength }); touch(); // the buildings and scores are those of this city
 };
 $('city').onsubmit = async e => {
   e.preventDefault();
@@ -399,14 +399,16 @@ function advice() {
   };
   draw();
   return [el('p', { className: 'note' }, t('What makes this city stronger, the most useful first. Does your alliance or your world have rules about troops? Those go first.')),
-    el('fieldset', { id: 'levels' }, el('legend', {}, t('Levels of your buildings')), el('p', { className: 'note' }, t('Change them here after an upgrade. 0 = not filled in. Of two Camps or Factories, fill in the highest.')),
+    el('fieldset', { className: 'levels' }, el('legend', {}, t('Levels of your buildings')), el('p', { className: 'note' }, t('Change them here after an upgrade. 0 = not filled in. Of two Camps or Factories, fill in the highest.')),
       el('div', {}, ...LEVELS.map(f => field(f)))),
+    el('fieldset', { className: 'levels' }, el('legend', {}, t('Scores of your Strength Analysis')), el('p', { className: 'note' }, t('Copy the six scores from the game. 0 = not filled in.')),
+      el('div', {}, ...SCORES.map(f => field(f)))),
     list,
     el('p', { className: 'note' }, t('From guides by players, read in January 2027. If the game shows something else, the game is right.'),
       ...GUIDES.flatMap(([name, href]) => [' ', el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)]))];
   function field(f) {
-    const key = f.path.split('.')[1], id = 'level-' + key;
-    const i = number(city.config.levels[key] || null, f.min, f.max, v => { city.config.levels[key] = Math.min(f.max, Math.max(0, Math.round(v ?? 0))); draw() }, id, '0');
+    const [part, key] = f.path.split('.'), id = part + '-' + key, all = city.config[part];
+    const i = number(all[key] || null, f.min, f.max, v => { all[key] = Math.min(f.max, Math.max(0, Math.round(v ?? 0))); draw() }, id, '0');
     return el('div', { className: 'row' }, el('label', { htmlFor: id }, f.label), i);
   }
 }

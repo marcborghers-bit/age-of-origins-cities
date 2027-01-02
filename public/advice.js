@@ -19,16 +19,34 @@ const TROOPS = {
 };
 const RECON = [[12, 'Scout reports then show which troops are in a city.'], [19, 'Scout reports then show exactly how many troops are in a city.'],
   [20, 'All your fleets get a speed bonus of {0}%.', 10], [32, 'All your fleets get a speed bonus of {0}%.', 15], [34, 'All your fleets get a speed bonus of {0}%.', 25]];
+// The six parts of the game's own Strength Analysis, the order within one grade, and what raises them. From 650 on (grade S) a part is fine.
+export const STRENGTH = [
+  ['equipment', 'Equipment', 'Bring every piece to purple, then try for gold, attack pieces first. Gold fails at least half the time, so never risk rare parts.'],
+  ['titan', 'Titan', 'Put everything into the female Titan first. Her level must be twice the level of a talent, and the Titan Bay limits it.'],
+  ['warplane', 'Warplane', 'Fill every plane slot, then put the materials into the plane that goes with your main army.'],
+  ['officer', 'Officer', 'Make the fighting officers of your main army stronger first, and take every free recruit.'],
+  ['construction', 'Construction', 'This is probably about your buildings: follow the first part of this page.'],
+  ['biochemical', 'Biochemical', 'Give the healing vials to Lucy first. Biochemical Technology then makes your zombie troops stronger.']];
+const GRADES = [100, 300, 450, 650];
+const OFFICERS = [['Attacking', 'Zeus, Tifa, Alexandria'],
+  ['Attacking other players', 'Zeus, Tifa, Alexandria, Maria'],
+  ['Defending your city', 'Alexandria, Kingsley'],
+  ['Rallies', 'Saki'],
+  ['Research', 'Doc Gray, Hacker'],
+  ['Building', 'F. Medici'],
+  ['Training troops', 'Loreline, Sergeant Barney'],
+  ['Gathering', 'I. Medici'],
+  ['Healing many wounded', 'Doc Gray, Saki']];
 const MOST = 5; // in the second part; the next one appears when one is done
 
-export const GROUPS = { first: 'First: the next level of the Main Hall', then: 'Then: a stronger army and a safer city', bot: 'The bot can do this for you', habits: 'Good habits' };
+export const GROUPS = { first: 'First: the next level of the Main Hall', then: 'Then: a stronger army and a safer city', strength: "The game's Strength Analysis", bot: 'The bot can do this for you',
+  officers: 'Which officers to appoint before you start', habits: 'Good habits' };
 const SWITCHES = [['recruit', 'Troops', 'A training building that stands still is lost time.'], ['heal', 'Troops', 'Wounded troops take places in the Hospital, and you miss them in a fight.'],
   ['gather', 'Gathering', 'Without resources your builders stand still.'], ['ruins_explore', 'City Ruins', 'You rescue refugees there, and they raise the prosperity of your city.'],
   ['alliance_donate', 'Alliance', 'Better alliance technology also makes your city stronger.'], ['officer_recruit', 'Daily', 'Free officers, and parts to make the ones you have stronger.'],
   ['attack_shield', 'World battle', 'Every attack costs you troops and resources.']];
 const HABITS = [
   ['research', 'Keep the Academy busy: first construction and research speed, then fleet size and attack', 'What saves time helps with everything that comes after it.'],
-  ['officers', 'Appoint the right officers before you start something', 'Doc Gray and Hacker for research, Loreline and Sergeant Barney for training troops. The bonus is fixed at the start.'],
   ['fighters', 'Make a few fighting officers strong, not all of them', 'Players often pick Tifa, Zeus and Alexandria.'],
   ['commander', 'Finish large upgrades on the right day of Strongest Commander', 'Save speedups for that day. The same upgrade then also earns you rewards.'],
   ['fleet', 'Build a fleet around long-range troops, with melee troops in front', 'The front takes the hits. If many long-range troops die, the front is too thin.'],
@@ -66,10 +84,15 @@ export function advise(config, label = x => x) {
   then('training_grounds', 30, 2, 'You train more troops at a time, and faster.');
   then('depot', HIGHEST, 2, 'It keeps more of your resources safe from attackers.');
   const late = out.filter(x => x.group === 'then').slice(MOST);
+  const grade = score => GRADES.filter(g => g <= score).length;
+  const weak = STRENGTH.map(([key, name, why]) => ({ key, name, why, score: config.strength[key] })).filter(x => x.score && x.score < GRADES.at(-1)).sort((a, b) => grade(a.score) - grade(b.score)).slice(0, 3);
+  for (const x of weak) say('strength', 'weak:' + x.key, ['Make this stronger: {0}, now {1}', x.name, x.score], x.why);
+  if (weak.some(x => ['titan', 'warplane'].includes(x.key))) say('strength', 'bounty', 'Save materials for Titans and warplanes for Alliance Bounty', 'Spending them during that monthly event also earns rewards for your alliance.');
   const on = (task, to, why) => config.tasks.includes(task) || say('bot', 'on:' + task, ['Switch on: {0}', label(task)], why, to);
   for (const x of SWITCHES) on(...x);
   if (hall >= 30) on('uranium', 'Uranium', 'Every level of the Main Hall from 31 on costs uranium, and the mine stops when it is full.');
   if (config.tasks.includes('gather') && !config.gather.resources.includes('ore')) say('bot', 'ore', 'Gather power ore too', 'You need it for better equipment.', 'Gathering');
+  for (const [use, names] of OFFICERS) say('officers', use, use, ['{0}', names]);
   for (const x of HABITS) say('habits', ...x);
   return out.filter(x => !late.includes(x));
 }

@@ -13,5 +13,7 @@
 {"name": "the highest", "levels": {"main_hall": 41, "city_wall": 41, "recon_center": 20, "workshop": 38}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield", "uranium"], "resources": ["ore"],
  "want": ["first top", "then troops:workshop:41 13", "then up:recon_center:34 25"]},
 {"name": "a small city", "levels": {"main_hall": 5, "city_wall": 5, "garage": 4, "camp": 3}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["ore"],
- "want": ["first need:garage:5 6 4", "then troops:camp:4 2"]}
+ "want": ["first need:garage:5 6 4", "then troops:camp:4 2"]},
+  {"name": "scores of the Strength Analysis", "levels": {}, "strength": {"titan": 423, "construction": 852, "warplane": 325, "equipment": 356, "biochemical": 760, "officer": 602}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["ore"], "want": ["strength weak:equipment", "strength weak:titan", "strength weak:warplane", "strength bounty"]},
+  {"name": "strong but for one", "levels": {}, "strength": {"titan": 650, "construction": 900, "officer": 120, "equipment": 450}, "tasks": ["recruit", "heal", "gather", "ruins_explore", "alliance_donate", "officer_recruit", "attack_shield"], "resources": ["ore"], "want": ["strength weak:officer", "strength weak:equipment"]}
 ]

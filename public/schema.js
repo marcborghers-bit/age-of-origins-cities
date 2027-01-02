@@ -1,6 +1,6 @@
 // Everything a city can be set to. Used by the page (to draw the form) and by the Cloudflare
 // Worker (to check what is saved). The bot has its own list of the same settings: bot/online.py.
-import { BUILDINGS } from './advice.js';
+import { BUILDINGS, STRENGTH } from './advice.js';
 // What a subscription costs: every so many months, in euro cents for each city: [up to so many cities, cents].
 // The price of a row counts for all cities of the player.
 export const PLANS = {
@@ -129,7 +129,9 @@ export function battle(week, today = new Date()) {
 }
 // The levels of the buildings, for the tab Advice. The player fills them in; 0 = not filled in. The bot does nothing with them.
 export const LEVELS = BUILDINGS.map(([key, label]) => int('levels.' + key, 0, 0, 60, label));
-export const ITEMS = [...SECTIONS.flatMap(s => s.items), ...LEVELS];
+// The scores of the game's Strength Analysis, for the same tab.
+export const SCORES = STRENGTH.map(([key, label]) => int('strength.' + key, 0, 0, 2000, label));
+export const ITEMS = [...SECTIONS.flatMap(s => s.items), ...LEVELS, ...SCORES];
 // the order in which the bot runs them
 export const TASKS = ['shield', 'alliance_help', 'alliance_donate', 'alliance_institute', 'elite_zombie', 'heal', 'ruins_rally', 'ruins_explore', 'monsters',
   'gather', 'recruit', 'collect', 'harvest', 'market_sell', 'depot_sale', 'ranking', 'uranium', 'deep_mining',
