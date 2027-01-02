@@ -14,7 +14,7 @@ curl -sS --fail-with-body "$S/help" | cmp - "$(dirname "$0")/../public/help.html
 for f in app.js help.js help-words.js lang.js schema.js style.css words.js words-more.js world.js; do curl -sS --fail-with-body "$S/$f" | cmp - "$(dirname "$0")/../public/$f"; done
 KEY=$(send /key '{}' | jq -er .key)
 # the world scan: saved on the page, read by the bot
-send /world '{"nation":1,"config":{"on":true,"alliances":["ABC"],"tops":{"20":5}},"updated":""}' | jq -e '.config.alliances == ["ABC"]' > /dev/null
+send /world '{"nation":1,"config":{"alliances":["ABC"],"tops":{"20":5},"max_level":38},"updated":""}' | jq -e '.config.alliances == ["ABC"] and .config.max_level == 38' > /dev/null
 send /world/found '{"nation":1}' | jq -e '.rows == []' > /dev/null
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" "$S/bot/cities" | jq -e '.worlds[0].config.tops == {"20":5}' > /dev/null
 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $KEY" "$S/bot/cities" | jq -e '.all == false and (.cities | length) == 1' > /dev/null

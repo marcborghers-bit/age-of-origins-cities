@@ -28,7 +28,7 @@ export const NAMES = {
   login: 'task.daily_login', gifts: 'task.alliance_gifts', decoration: 'task.alliance_decoration', officer: 'task.officer_recruit', island: 'task.island_visit', antiques: 'task.antique_explore', irongrip: 'task.iron_grip', dinos: 'task.tyrannosaurus',
   allyhelp: 'task.alliance_help', donate: 'task.alliance_donate', institute: 'task.alliance_institute', zombie: 'task.elite_zombie',
   uranium: 'task.uranium', mining: 'task.deep_mining', troopshome: 'world_battle.troops_home', shield: 'task.shield', autoshield: 'task.attack_shield',
-  elitewars: 'event_pause.elite_wars', doomarena: 'event_pause.doom_arena', uprise: 'event_pause.zombie_uprise',
+  elitewars: 'event_pause.elite_wars', doomarena: 'event_pause.doom_arena', uprise: 'event_pause.zombie_uprise', worldscan: 'world_scan.scan',
   dailygoals: 'gather.daily_goals', alliancemines: 'gather.prefer_alliance_mines', splittroops: 'gather.split_troops',
   monstergoal: 'monsters.daily_goal', fuel: 'monsters.use_items', speedups: 'recruit.speedups',
 };

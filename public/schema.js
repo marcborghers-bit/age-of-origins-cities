@@ -110,6 +110,8 @@ export const SECTIONS = [
     { type: 'week', path: 'world_battle.week', def: null, label: 'Next battle', after: 'and then every 2 weeks', always: true },
     { ...int('world_battle.hours_before', null, 0, 72, 'Start', 'hours before that Sunday starts'), usual: 6, always: true },
     { ...int('world_battle.until', null, 1, 24, 'End at', "o'clock on Sunday (24 = midnight)"), usual: 24, always: true }] },
+  { title: 'World scan', note: 'Finds cities in your world that break the rules. The rules and the results are at the top, under World scan.', items: [
+    main('world_scan.scan', false, 'Scan the world with this city', 'It looks at the map and sends the scouts; more cities in the same world share the work. Only with the game in English.')] },
   { title: 'Special events', note: 'The bot stops 5 minutes before the event, also for your other cities in the same BlueStacks, and goes on by itself afterwards. So it does not throw you out while you play.', items: [
     main('event_pause.elite_wars', false, 'Stop during Elite Wars', 'The bot reads the start in the game and goes on 50 minutes after it. Only with the game in English.'),
     ...[['doom_arena', 'doom', 'Stop during Doom Arena'], ['zombie_uprise', 'zombie', 'Stop during Zombie Uprise']].flatMap(([event, name, label]) => [
@@ -212,10 +214,10 @@ export function problems(c) {
 }
 
 // ---- the world scan: settings per world (nation number), for all cities of the player there. The same in bot/world.py.
-export const TOP_LEVEL = 35, TOP_TROOP = 10, MAX_TROOPS = 1e9, MAX_ALLIANCES = 200, MAX_FOUND = 500;
+export const TOP_LEVEL = 50, TOP_TROOP = 10, MAX_TROOPS = 1e9, MAX_ALLIANCES = 200, MAX_FOUND = 500;
 // alliances: the tags that are left alone. limits: {city level: most troops in all}, a level without one has no limit.
 // tops: {city level: the highest level its troops may have}.
-// min_level: cities below it are not scouted.
+// min_level, max_level: cities below or above it are not scouted. 41 is the highest level in the game (Jan 2027).
 export function cleanWorld(input) {
   const inp = input && typeof input === 'object' ? input : {}, limits = {}, tops = {};
   for (let l = 1; l <= TOP_LEVEL; l++) {
@@ -227,10 +229,11 @@ export function cleanWorld(input) {
     if (Number.isInteger(v) && v >= 1 && v <= TOP_TROOP) tops[l] = v;
   }
   const tags = Array.isArray(inp.alliances) ? inp.alliances.filter(a => typeof a === 'string').map(a => a.normalize('NFC').replace(/[()\p{C}\s]/gu, '')).filter(a => a && a.length <= 10) : [];
-  return { on: inp.on === true, alliances: [...new Set(tags)].slice(0, MAX_ALLIANCES), limits, tops, min_level: whole(inp.min_level, 1, TOP_LEVEL, 15) };
+  const low = whole(inp.min_level, 1, TOP_LEVEL, 15);
+  return { alliances: [...new Set(tags)].slice(0, MAX_ALLIANCES), limits, tops, min_level: low, max_level: Math.max(low, whole(inp.max_level, 1, TOP_LEVEL, 41)) };
 }
 // Without a list every city would be scouted, also those of your own alliance.
-export const worldProblem = w => w.on && !w.alliances.length ? 'Fill in at least one alliance, your own for example. All others get scouted.' : '';
+export const worldProblem = w => !w.alliances.length ? 'Fill in at least one alliance, your own for example. All others get scouted.' : '';
 // What the bot found: {at, start, done (0-100), rows}. top: the highest level of its troops, most: the highest it may have.
 // why: 'troops' = more than the limit, 'level' = troops of too high a level, 'both', 'alliance' = only not on the list.
 export function cleanFound(input) {

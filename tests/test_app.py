@@ -673,11 +673,11 @@ def world_test():
     post("/city", {"name": "One", "nation": 965}, t), post("/city", {"name": "Two", "nation": 965}, t), post("/city", {"name": "Else", "nation": 7}, other)
     key = post("/key", token=t)[1]["key"]
     worlds = lambda: post("/me", token=t)[1]["worlds"]
-    assert [w["nation"] for w in worlds()] == [965] and not worlds()[0]["config"]["on"]
+    assert [w["nation"] for w in worlds()] == [965] and worlds()[0]["config"]["alliances"] == []
     save = lambda config, updated="", nation=965, path="/world", token=t: post(path, {"nation": nation, "config": config, "updated": updated}, token, origin="" if path.startswith("/bot") else PAGE)
     assert save({"on": True})[1] == {"error": "config"} and save({}, nation=7) == (409, {"error": "gone"})
-    code, one = save({"on": True, "alliances": ["(HNT)", "KOF", "KOF", 5], "limits": {"25": 100000, "30": "x", "99": 1, "20": -1}, "tops": {"25": 5, "26": 0, "27": "x", "28": 11, "36": 3}, "min_level": 99, "evil": 1})
-    assert code == 200 and one["config"] == {"on": True, "alliances": ["HNT", "KOF"], "limits": {"25": 100000}, "tops": {"25": 5}, "min_level": 35}, one
+    code, one = save({"on": True, "alliances": ["(HNT)", "KOF", "KOF", 5], "limits": {"25": 100000, "30": "x", "99": 1, "20": -1}, "tops": {"25": 5, "26": 0, "27": "x", "28": 11, "41": 3, "51": 3}, "min_level": 99, "evil": 1})
+    assert code == 200 and one["config"] == {"alliances": ["HNT", "KOF"], "limits": {"25": 100000}, "tops": {"25": 5, "41": 3}, "min_level": 50, "max_level": 50}, one
     assert save(one["config"])[1] == {"error": "changed_world"}
     got = post("/bot/cities", token=key, origin="")[1]["worlds"]
     assert got == [one] == worlds()
@@ -731,7 +731,7 @@ def help_test(p):
     expect(page.locator("#help section")).to_have_count(9)
     expect(page.locator("#computer")).to_contain_text("cannot be downloaded yet")
     expect(page.locator("#computer ol")).to_have_count(0)
-    expect(page.locator("#tasks dt")).to_have_count(31)
+    expect(page.locator("#tasks dt")).to_have_count(32)
     expect(page.locator("#telegram dl")).to_contain_text("/shield Farm")
     expect(page.locator("#pay table")).to_contain_text("€7.50")
     page.select_option("#lang", "nl")
@@ -821,19 +821,29 @@ def page_test(p):
     section("Troops").get_by_text("Add workshop").click()
     section("Troops").get_by_label("Remove Camp 1").click()
     expect(section("Troops").locator(".building")).to_have_count(5)
+    section("World scan").get_by_label("Scan the world with this city").check()
     shot("2-city")
     page.click("#save")
     expect(page.locator("#say")).to_have_text("Saved")
     # the world scan: a page of its own
     page.get_by_role("link", name="World scan").click()
     expect(page.locator("#city")).to_be_hidden()
-    page.get_by_label("Scan this world").check()
+    expect(page.locator("#world-who")).to_contain_text("These cities scan: ")
     page.click("#world .bar button")
     expect(page.locator("#world .bar")).to_contain_text("at least one alliance")
     page.fill("#world-tags", "(HNT), KOF")
     page.fill("#world-min", "30")
     page.press("#world-min", "Tab")
-    expect(page.locator("#world-limits input")).to_have_count(12)
+    expect(page.locator("#world-limits input")).to_have_count(24)  # up to 41, the highest in the game
+    page.fill("#world-max", "20")
+    page.press("#world-max", "Tab")
+    expect(page.locator("#world-min")).to_have_value("20")
+    page.fill("#world-min", "30")
+    page.press("#world-min", "Tab")
+    expect(page.locator("#world-max")).to_have_value("30")
+    page.fill("#world-max", "36")
+    page.press("#world-max", "Tab")
+    expect(page.locator("#world-limits input")).to_have_count(14)
     page.get_by_label("Level 31: Maximum total troops").fill("250000")
     page.get_by_label("Level 30: Highest troop level").fill("4")
     page.click("#world .bar button")
@@ -882,7 +892,7 @@ def page_test(p):
     expect(page.locator("#today")).to_be_hidden()
     # the overview: every switch, and the way to its settings
     view = section("Overview")
-    expect(view.get_by_role("switch")).to_have_count(31)
+    expect(view.get_by_role("switch")).to_have_count(32)
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("0 of 8 on")
     view.get_by_label("Take the daily login reward").check()
     expect(view.locator("section", has_text="Daily").locator("h3 span")).to_have_text("1 of 8 on")
